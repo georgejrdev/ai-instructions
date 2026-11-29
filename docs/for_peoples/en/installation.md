@@ -63,6 +63,16 @@ aii check ~/Projects/my-service
 
 `check` never uses the network.
 
+## Update the pack clone
+
+The CLI has no auto-update and never uses the network. New versions arrive through git:
+
+```sh
+git -C ~/Projects/ai-instructions pull --tags
+```
+
+After that, `aii update <repo>` can move a consumer to the new tag.
+
 ## Update a repository
 
 ```sh

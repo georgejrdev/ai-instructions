@@ -63,6 +63,16 @@ aii check ~/Projects/my-service
 
 `check` nunca usa a rede.
 
+## Atualizar o clone do pacote
+
+A CLI não tem auto-update e nunca usa a rede. Versões novas chegam pelo git:
+
+```sh
+git -C ~/Projects/ai-instructions pull --tags
+```
+
+Depois disso, `aii update <repo>` pode mover um consumidor para a nova tag.
+
 ## Atualizar um repositório
 
 ```sh
