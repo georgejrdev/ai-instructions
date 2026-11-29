@@ -1,0 +1,3 @@
+- Every Java project uses the default groupId `dev.georgejr`.
+- Every Java project uses Maven; Gradle is not used.
+- Java 21 is the project's default version.

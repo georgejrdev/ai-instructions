@@ -1,0 +1,1161 @@
+#!/bin/sh
+# aii - install, verify and promote the ai-instructions pack.
+set -u
+
+PROG=aii
+BEGIN_MARK='<!-- ai-instructions:begin -->'
+END_MARK='<!-- ai-instructions:end -->'
+
+TMPDIR_AII=$(mktemp -d "${TMPDIR:-/tmp}/aii.XXXXXX") || {
+  printf '%s: cannot create temporary directory\n' "$PROG" >&2
+  exit 5
+}
+trap 'rm -rf "$TMPDIR_AII"' EXIT HUP INT TERM
+
+err() {
+  printf '%s: %s\n' "$PROG" "$*" >&2
+}
+
+die() {
+  _die_code=$1
+  shift
+  err "$*"
+  exit "$_die_code"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: aii <command> [args]
+
+Commands:
+  init    [--pack-path P] [--roots R]...
+  install <repo> [--version vX] [--lang L]... [--adopt] [--force]
+  update  <repo> [--version vX] [--lang L]... [--force]
+  check   [repo] [--ignore PATH]...
+  diff    [PATH] [repo]
+  promote [PATH]... [repo] [--branch B] [--include-new]
+  status  [--root R]... [--ignore PATH]...
+
+Exit codes: 0 ok, 1 divergence, 2 usage, 3 conflict, 4 environment, 5 integrity.
+EOF
+}
+
+config_dir() {
+  printf '%s/aii\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+}
+
+config_file() {
+  printf '%s/config\n' "$(config_dir)"
+}
+
+require_config() {
+  CFG=$(config_file)
+  if [ ! -f "$CFG" ]; then
+    die 4 "configuration not found: $CFG (run 'aii init')"
+  fi
+}
+
+read_pack_path() {
+  sed -n 's/^pack_path=//p' "$CFG" | head -n 1
+}
+
+read_config_roots() {
+  sed -n 's/^roots=//p' "$CFG"
+}
+
+is_version() {
+  printf '%s\n' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+}
+
+is_lang() {
+  printf '%s\n' "$1" | grep -Eq '^[a-z0-9-]+$'
+}
+
+contains_dotdot() {
+  case "$1" in
+    *..*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_managed_file() {
+  [ -f "$1" ] && [ ! -L "$1" ]
+}
+
+validate_lock_path() {
+  case "$1" in
+    "" | /* | *..* | *\\*) die 5 "invalid path in lock: $1" ;;
+  esac
+  printf '%s\n' "$1" | grep -Eq '^(core/[A-Za-z0-9._-]+\.md|languages/[a-z0-9-]+/INSTRUCTIONS\.md)$' ||
+    die 5 "invalid path in lock: $1"
+}
+
+abs_dir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+resolve_repo_root() {
+  _start=$1
+  [ -d "$_start" ] || return 1
+  _dir=$(cd "$_start" && pwd -P) || return 1
+  while :; do
+    if [ -f "$_dir/.ai-instructions.lock" ]; then
+      printf '%s\n' "$_dir"
+      return 0
+    fi
+    if [ "$_dir" = "/" ]; then
+      return 1
+    fi
+    _dir=$(dirname "$_dir")
+  done
+}
+
+require_pack_git_for() {
+  git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || die 4 "pack is not a git repository: $1"
+}
+
+require_pack_git() {
+  require_pack_git_for "$PACK"
+}
+
+load_pack() {
+  require_config
+  PACK=$(read_pack_path) || exit $?
+  [ -n "$PACK" ] || die 4 "pack_path missing in $CFG"
+  PACK=$(abs_dir "$PACK") || die 4 "pack path not found: $PACK"
+  require_pack_git
+}
+
+latest_tag() {
+  git -C "$PACK" tag --list 'v*' --sort=-v:refname | head -n 1
+}
+
+tag_exists() {
+  git -C "$PACK" rev-parse -q --verify "refs/tags/$1" >/dev/null 2>&1
+}
+
+tag_managed_files() {
+  _ver=$1
+  _mods=$2
+  git -C "$PACK" ls-tree -r --name-only "$_ver" >"$TMPDIR_AII/tree" 2>/dev/null || return 5
+  : >"$TMPDIR_AII/managed"
+  grep -E '^core/[^/]+\.md$' "$TMPDIR_AII/tree" >>"$TMPDIR_AII/managed" || true
+  if [ -s "$_mods" ]; then
+    while IFS= read -r _mod; do
+      [ -n "$_mod" ] || continue
+      _path="languages/$_mod/INSTRUCTIONS.md"
+      if grep -qxF "$_path" "$TMPDIR_AII/tree"; then
+        printf '%s\n' "$_path" >>"$TMPDIR_AII/managed"
+      fi
+    done <"$_mods"
+  fi
+  LC_ALL=C sort -o "$TMPDIR_AII/managed" "$TMPDIR_AII/managed"
+  cat "$TMPDIR_AII/managed"
+}
+
+file_hash() {
+  sha256sum "$1" | awk '{print $1}'
+}
+
+tag_hash() {
+  _tag_tmp=$TMPDIR_AII/tag_hash
+  git -C "$PACK" show "$1:$2" >"$_tag_tmp" 2>/dev/null || return 5
+  file_hash "$_tag_tmp"
+}
+
+build_manifest() {
+  _ver=$1
+  _files=$2
+  _out=$3
+  : >"$_out"
+  while IFS= read -r _path; do
+    [ -n "$_path" ] || continue
+    _h=$(tag_hash "$_ver" "$_path") || return 5
+    printf '%s  %s\n' "$_h" "$_path" >>"$_out"
+  done <"$_files"
+}
+
+manifest_hash() {
+  awk -v p="$2" '$2 == p { print $1; exit }' "$1"
+}
+
+normalize_modules() {
+  LC_ALL=C sort -u -o "$1" "$1"
+}
+
+lock_version() {
+  sed -n 's/^version=//p' "$1" | head -n 1
+}
+
+lock_paths() {
+  _lp_src=$TMPDIR_AII/lock_paths_src
+  awk 'NF >= 2 && $1 ~ /^[0-9a-f]+$/ { print $2 }' "$1" >"$_lp_src"
+  while IFS= read -r _p; do
+    validate_lock_path "$_p"
+    printf '%s\n' "$_p"
+  done <"$_lp_src"
+}
+
+lock_modules() {
+  _lm_src=$TMPDIR_AII/lock_modules_src
+  sed -n 's/^module=//p' "$1" >"$_lm_src"
+  while IFS= read -r _m; do
+    [ -n "$_m" ] || continue
+    is_lang "$_m" || die 5 "invalid module in lock: $_m"
+  done <"$_lm_src"
+  cat "$_lm_src"
+}
+
+lock_hash() {
+  awk -v p="$2" '$1 ~ /^[0-9a-f]+$/ && $2 == p { print $1; exit }' "$1"
+}
+
+write_lock() {
+  _repo=$1
+  _ver=$2
+  _mods=$3
+  _manifest=$4
+  _lock="$_repo/.ai-instructions.lock"
+  _src=$(git -C "$PACK" remote get-url origin 2>/dev/null || true)
+  [ -n "$_src" ] || _src=$PACK
+  _src=$(printf '%s' "$_src" | tr -d '\n\r' | sed 's#^\([A-Za-z][A-Za-z0-9+.-]*://\)[^@/]*@#\1#')
+  _ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  {
+    printf '# ai-instructions lock v1\n'
+    printf 'version=%s\n' "${_ver#v}"
+    printf 'source=%s\n' "$_src"
+    printf 'installed_at=%s\n' "$_ts"
+    if [ -s "$_mods" ]; then
+      while IFS= read -r _m; do
+        printf 'module=%s\n' "$_m"
+      done <"$_mods"
+    fi
+    cat "$_manifest"
+  } >"$_lock"
+}
+
+write_block() {
+  _mods=$1
+  _out=$2
+  {
+    printf '%s\n' "$BEGIN_MARK"
+    printf '## AI instructions\n'
+    printf '\n'
+    printf '%s\n' "Follow the instructions in \`.ai-instructions/core/README.md\` and the documents it links to."
+    printf '\n'
+    printf '%s\n' "Precedence: explicit user instruction > \`.ai-instructions/\` > repository conventions > general practice."
+    printf '\n'
+    if [ -s "$_mods" ]; then
+      _list=$(paste -sd ',' "$_mods" | sed 's/,/, /g')
+      printf 'Installed modules: %s.\n' "$_list"
+    else
+      printf 'Installed modules: none.\n'
+    fi
+    printf '\n'
+    printf '%s\n' "Verify with \`aii check\`."
+    printf '%s\n' "$END_MARK"
+  } >"$_out"
+}
+
+ensure_block() {
+  _file=$1
+  _block=$2
+  if [ -L "$_file" ]; then
+    die 3 "refusing to write through a symbolic link: $_file"
+  fi
+  if [ ! -f "$_file" ]; then
+    cat "$_block" >"$TMPDIR_AII/block.tmp"
+    mv "$TMPDIR_AII/block.tmp" "$_file"
+    return 0
+  fi
+  if grep -qxF "$BEGIN_MARK" "$_file"; then
+    grep -qxF "$END_MARK" "$_file" || die 3 "unterminated ai-instructions block in $_file"
+    awk -v b="$BEGIN_MARK" -v e="$END_MARK" -v bf="$_block" '
+      $0 == b { while ((getline line < bf) > 0) print line; close(bf); skip = 1; next }
+      skip { if ($0 == e) skip = 0; next }
+      { print }
+    ' "$_file" >"$TMPDIR_AII/block.tmp" || return 1
+    mv "$TMPDIR_AII/block.tmp" "$_file"
+    return 0
+  fi
+  {
+    cat "$_file"
+    if [ -s "$_file" ]; then
+      printf '\n'
+    fi
+    cat "$_block"
+  } >"$TMPDIR_AII/block.tmp"
+  mv "$TMPDIR_AII/block.tmp" "$_file"
+}
+
+ensure_blocks() {
+  _repo=$1
+  _mods=$2
+  write_block "$_mods" "$TMPDIR_AII/block"
+  ensure_block "$_repo/AGENTS.md" "$TMPDIR_AII/block" || die 4 "cannot update AGENTS.md"
+  ensure_block "$_repo/CLAUDE.md" "$TMPDIR_AII/block" || die 4 "cannot update CLAUDE.md"
+  ensure_block "$_repo/.cursorrules" "$TMPDIR_AII/block" || die 4 "cannot update .cursorrules"
+}
+
+validate_blocks() {
+  _vb_repo=$1
+  if [ -L "$_vb_repo/.ai-instructions" ]; then
+    die 3 "refusing to write through a symbolic link: $_vb_repo/.ai-instructions"
+  fi
+  for _vb_name in AGENTS.md CLAUDE.md .cursorrules; do
+    _vb_file="$_vb_repo/$_vb_name"
+    if [ -L "$_vb_file" ]; then
+      die 3 "refusing to write through a symbolic link: $_vb_file"
+    fi
+    if [ -f "$_vb_file" ] && grep -qxF "$BEGIN_MARK" "$_vb_file" && ! grep -qxF "$END_MARK" "$_vb_file"; then
+      die 3 "unterminated ai-instructions block in $_vb_file"
+    fi
+  done
+}
+
+is_ignored() {
+  _candidate=$1
+  while IFS= read -r _ig; do
+    [ -n "$_ig" ] || continue
+    _ig=${_ig#./}
+    if [ "$_ig" = "$_candidate" ]; then
+      return 0
+    fi
+  done <"$IGNORES"
+  return 1
+}
+
+validate_modules_exist() {
+  _vm_ver=$1
+  _vm_mods=$2
+  while IFS= read -r _m; do
+    [ -n "$_m" ] || continue
+    is_lang "$_m" || die 2 "invalid language module: $_m"
+    git -C "$PACK" cat-file -e "$_vm_ver:languages/$_m/INSTRUCTIONS.md" 2>/dev/null ||
+      die 2 "unknown language module: $_m"
+  done <"$_vm_mods"
+}
+
+# ---------------------------------------------------------------- commands
+
+cmd_init() {
+  _pack=""
+  _roots=$TMPDIR_AII/init_roots
+  : >"$_roots"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pack-path)
+        [ $# -ge 2 ] || die 2 "--pack-path requires a value"
+        _pack=$2
+        shift 2
+        ;;
+      --roots)
+        [ $# -ge 2 ] || die 2 "--roots requires a value"
+        printf '%s\n' "$2" >>"$_roots"
+        shift 2
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        die 2 "unexpected argument: $1"
+        ;;
+    esac
+  done
+  if [ -z "$_pack" ]; then
+    _self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+    _pack=$(cd "$(dirname "$_self")/.." && pwd -P)
+  fi
+  _pack=$(abs_dir "$_pack") || die 4 "pack path not found: $_pack"
+  require_pack_git_for "$_pack"
+  if [ ! -s "$_roots" ]; then
+    if [ -d "$HOME/Projects" ]; then
+      printf '%s\n' "$HOME/Projects" >>"$_roots"
+    else
+      printf '%s\n' "$HOME" >>"$_roots"
+    fi
+  fi
+  _absroots=$TMPDIR_AII/init_roots_abs
+  : >"$_absroots"
+  while IFS= read -r _r; do
+    [ -n "$_r" ] || continue
+    _a=$(abs_dir "$_r") || die 4 "root not found: $_r"
+    printf '%s\n' "$_a" >>"$_absroots"
+  done <"$_roots"
+  LC_ALL=C sort -u -o "$_absroots" "$_absroots"
+  _cfgdir=$(config_dir)
+  mkdir -p "$_cfgdir" || die 4 "cannot create $_cfgdir"
+  {
+    printf 'pack_path=%s\n' "$_pack"
+    while IFS= read -r _r; do
+      printf 'roots=%s\n' "$_r"
+    done <"$_absroots"
+  } >"$_cfgdir/config"
+  printf 'Configuration written to %s\n' "$_cfgdir/config"
+}
+
+cmd_install() {
+  _repo_arg=""
+  _version=""
+  _adopt=0
+  _force=0
+  _mods=$TMPDIR_AII/install_mods
+  : >"$_mods"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --version)
+        [ $# -ge 2 ] || die 2 "--version requires a value"
+        _version=$2
+        shift 2
+        ;;
+      --lang)
+        [ $# -ge 2 ] || die 2 "--lang requires a value"
+        is_lang "$2" || die 2 "invalid language: $2"
+        printf '%s\n' "$2" >>"$_mods"
+        shift 2
+        ;;
+      --adopt)
+        _adopt=1
+        shift
+        ;;
+      --force)
+        _force=1
+        shift
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        [ -z "$_repo_arg" ] || die 2 "unexpected argument: $1"
+        _repo_arg=$1
+        shift
+        ;;
+    esac
+  done
+  [ -n "$_repo_arg" ] || die 2 "install requires a repository path"
+  normalize_modules "$_mods"
+  _repo=$(resolve_repo_root "$_repo_arg" || abs_dir "$_repo_arg") || die 4 "repository not found: $_repo_arg"
+  git -C "$_repo" rev-parse --git-dir >/dev/null 2>&1 || die 4 "not a git repository: $_repo"
+  validate_blocks "$_repo"
+  load_pack
+  _ver=$_version
+  if [ -z "$_ver" ]; then
+    _ver=$(latest_tag) || exit $?
+  fi
+  [ -n "$_ver" ] || die 4 "no version tags found in pack: $PACK"
+  is_version "$_ver" || die 2 "invalid version: $_ver"
+  tag_exists "$_ver" || die 4 "tag not found in pack: $_ver"
+  validate_modules_exist "$_ver" "$_mods"
+
+  _lock="$_repo/.ai-instructions.lock"
+  if [ -f "$_lock" ]; then
+    _oldver=$(lock_version "$_lock")
+    if [ "v$_oldver" = "$_ver" ]; then
+      if [ "$_force" -eq 1 ] || [ -s "$_mods" ]; then
+        do_update "$_repo" "$_ver" "$_mods" "$_force"
+        exit $?
+      fi
+      _lockmods=$TMPDIR_AII/install_lockmods
+      lock_modules "$_lock" >"$_lockmods"
+      ensure_blocks "$_repo" "$_lockmods"
+      printf 'Already installed at %s.\n' "$_ver"
+      exit 0
+    fi
+    do_update "$_repo" "$_ver" "$_mods" "$_force"
+    exit $?
+  fi
+  if [ -d "$_repo/.ai-instructions" ]; then
+    [ "$_adopt" -eq 1 ] || die 3 "directory .ai-instructions/ exists without a lock; use --adopt"
+    do_adopt "$_repo" "$_ver" "$_mods"
+    exit $?
+  fi
+  do_fresh_install "$_repo" "$_ver" "$_mods"
+  exit $?
+}
+
+cmd_update() {
+  _repo_arg=""
+  _version=""
+  _force=0
+  _mods=$TMPDIR_AII/update_args
+  : >"$_mods"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --version)
+        [ $# -ge 2 ] || die 2 "--version requires a value"
+        _version=$2
+        shift 2
+        ;;
+      --lang)
+        [ $# -ge 2 ] || die 2 "--lang requires a value"
+        is_lang "$2" || die 2 "invalid language: $2"
+        printf '%s\n' "$2" >>"$_mods"
+        shift 2
+        ;;
+      --force)
+        _force=1
+        shift
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        [ -z "$_repo_arg" ] || die 2 "unexpected argument: $1"
+        _repo_arg=$1
+        shift
+        ;;
+    esac
+  done
+  [ -n "$_repo_arg" ] || die 2 "update requires a repository path"
+  normalize_modules "$_mods"
+  _repo=$(resolve_repo_root "$_repo_arg") || die 4 "no .ai-instructions.lock found from $_repo_arg"
+  validate_blocks "$_repo"
+  load_pack
+  _ver=$_version
+  if [ -z "$_ver" ]; then
+    _ver=$(latest_tag) || exit $?
+  fi
+  [ -n "$_ver" ] || die 4 "no version tags found in pack: $PACK"
+  is_version "$_ver" || die 2 "invalid version: $_ver"
+  tag_exists "$_ver" || die 4 "tag not found in pack: $_ver"
+  do_update "$_repo" "$_ver" "$_mods" "$_force"
+  exit $?
+}
+
+do_fresh_install() {
+  _repo=$1
+  _ver=$2
+  _mods=$3
+  _files=$TMPDIR_AII/install_files
+  tag_managed_files "$_ver" "$_mods" >"$_files" || die 5 "cannot read pack content at $_ver"
+  [ -s "$_files" ] || die 5 "no managed files in $_ver"
+  _manifest=$TMPDIR_AII/install_manifest
+  build_manifest "$_ver" "$_files" "$_manifest" || die 5 "cannot hash pack content at $_ver"
+  mkdir -p "$_repo/.ai-instructions" || die 4 "cannot create $_repo/.ai-instructions"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    mkdir -p "$(dirname "$_dest")" || die 4 "cannot create directory for $_p"
+    git -C "$PACK" show "$_ver:$_p" >"$TMPDIR_AII/install_file" || die 5 "cannot read $_p at $_ver"
+    mv "$TMPDIR_AII/install_file" "$_dest" || die 4 "cannot install $_p"
+  done <"$_files"
+  write_lock "$_repo" "$_ver" "$_mods" "$_manifest"
+  ensure_blocks "$_repo" "$_mods"
+  printf 'Installed %s into %s\n' "$_ver" "$_repo"
+}
+
+do_adopt() {
+  _repo=$1
+  _ver=$2
+  _mods=$3
+  _files=$TMPDIR_AII/adopt_files
+  tag_managed_files "$_ver" "$_mods" >"$_files" || die 5 "cannot read pack content at $_ver"
+  [ -s "$_files" ] || die 5 "no managed files in $_ver"
+  _manifest=$TMPDIR_AII/adopt_manifest
+  build_manifest "$_ver" "$_files" "$_manifest" || die 5 "cannot hash pack content at $_ver"
+  mkdir -p "$_repo/.ai-instructions" || die 4 "cannot create $_repo/.ai-instructions"
+  _differs=$TMPDIR_AII/adopt_differs
+  : >"$_differs"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -L "$_dest" ]; then
+      die 3 "refusing to adopt a symbolic link: $_p"
+    fi
+    if [ -f "$_dest" ]; then
+      _lh=$(file_hash "$_dest")
+      _th=$(manifest_hash "$_manifest" "$_p")
+      if [ "$_lh" != "$_th" ]; then
+        printf '%s\n' "$_p" >>"$_differs"
+      fi
+    else
+      mkdir -p "$(dirname "$_dest")" || die 4 "cannot create directory for $_p"
+      git -C "$PACK" show "$_ver:$_p" >"$TMPDIR_AII/adopt_file" || die 5 "cannot read $_p at $_ver"
+      mv "$TMPDIR_AII/adopt_file" "$_dest" || die 4 "cannot install $_p"
+    fi
+  done <"$_files"
+  write_lock "$_repo" "$_ver" "$_mods" "$_manifest"
+  ensure_blocks "$_repo" "$_mods"
+  printf 'Adopted %s into %s\n' "$_ver" "$_repo"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    printf 'modified: %s\n' "$_p"
+  done <"$_differs"
+}
+
+do_update() {
+  _repo=$1
+  _ver=$2
+  _newmods=$3
+  _force=$4
+  _lock="$_repo/.ai-instructions.lock"
+  [ -f "$_lock" ] || die 4 "lock not found: $_lock"
+  _oldver=$(lock_version "$_lock")
+  _mods=$TMPDIR_AII/update_mods
+  lock_modules "$_lock" >"$_mods"
+  if [ -s "$_newmods" ]; then
+    cat "$_newmods" >>"$_mods"
+  fi
+  normalize_modules "$_mods"
+  validate_modules_exist "$_ver" "$_mods"
+  _files=$TMPDIR_AII/update_files
+  tag_managed_files "$_ver" "$_mods" >"$_files" || die 5 "cannot read pack content at $_ver"
+  [ -s "$_files" ] || die 5 "no managed files in $_ver"
+  _manifest=$TMPDIR_AII/update_manifest
+  build_manifest "$_ver" "$_files" "$_manifest" || die 5 "cannot hash pack content at $_ver"
+  _oldpaths=$TMPDIR_AII/update_oldpaths
+  lock_paths "$_lock" >"$_oldpaths"
+  _conflicts=$TMPDIR_AII/update_conflicts
+  : >"$_conflicts"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -L "$_dest" ]; then
+      printf '%s\n' "$_p" >>"$_conflicts"
+      continue
+    fi
+    [ -f "$_dest" ] || continue
+    _lh=$(lock_hash "$_lock" "$_p")
+    _ch=$(file_hash "$_dest")
+    if [ "$_ch" != "$_lh" ]; then
+      printf '%s\n' "$_p" >>"$_conflicts"
+    fi
+  done <"$_oldpaths"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    if grep -qxF "$_p" "$_files"; then
+      continue
+    fi
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -L "$_dest" ]; then
+      printf '%s\n' "$_p" >>"$_conflicts"
+      continue
+    fi
+    [ -f "$_dest" ] || continue
+    _lh=$(lock_hash "$_lock" "$_p")
+    _ch=$(file_hash "$_dest")
+    if [ "$_ch" != "$_lh" ]; then
+      printf '%s\n' "$_p" >>"$_conflicts"
+    fi
+  done <"$_oldpaths"
+  LC_ALL=C sort -u -o "$_conflicts" "$_conflicts"
+  if [ -s "$_conflicts" ] && [ "$_force" -ne 1 ]; then
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      printf 'conflict: %s\n' "$_p"
+    done <"$_conflicts"
+    printf 'Update aborted; no files were changed.\n'
+    exit 3
+  fi
+
+  if [ "v$_oldver" = "$_ver" ] && [ "$_force" -ne 1 ]; then
+    _oldmods=$TMPDIR_AII/update_oldmods
+    lock_modules "$_lock" >"$_oldmods"
+    LC_ALL=C sort -u -o "$_oldmods" "$_oldmods"
+    if cmp -s "$_oldmods" "$_mods"; then
+      ensure_blocks "$_repo" "$_mods"
+      printf 'Already at %s.\n' "$_ver"
+      exit 0
+    fi
+  fi
+
+  if [ "$_force" -eq 1 ]; then
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      _dest="$_repo/.ai-instructions/$_p"
+      if [ -L "$_dest" ]; then
+        die 3 "refusing to overwrite a symbolic link: $_p"
+      fi
+      [ -f "$_dest" ] || continue
+      _newh=$(manifest_hash "$_manifest" "$_p")
+      [ -n "$_newh" ] || continue
+      _curh=$(file_hash "$_dest")
+      if [ "$_curh" != "$_newh" ]; then
+        rm -f "$_dest.bak" || die 4 "cannot replace backup for $_p"
+        cp "$_dest" "$_dest.bak" || die 4 "cannot back up $_p"
+      fi
+    done <"$_files"
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      if grep -qxF "$_p" "$_files"; then
+        continue
+      fi
+      _dest="$_repo/.ai-instructions/$_p"
+      if [ -L "$_dest" ]; then
+        die 3 "refusing to overwrite a symbolic link: $_p"
+      fi
+      [ -f "$_dest" ] || continue
+      rm -f "$_dest.bak" || die 4 "cannot replace backup for $_p"
+      cp "$_dest" "$_dest.bak" || die 4 "cannot back up $_p"
+    done <"$_oldpaths"
+  fi
+
+  _stage=$TMPDIR_AII/update_stage
+  rm -rf "$_stage"
+  mkdir -p "$_stage" || die 4 "cannot create staging directory"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    _newh=$(manifest_hash "$_manifest" "$_p")
+    if is_managed_file "$_dest" && [ "$(file_hash "$_dest")" = "$_newh" ]; then
+      continue
+    fi
+    _staged="$_stage/$_p"
+    mkdir -p "$(dirname "$_staged")" || die 4 "cannot stage $_p"
+    git -C "$PACK" show "$_ver:$_p" >"$_staged" || die 5 "cannot read $_p at $_ver"
+    if [ "$(file_hash "$_staged")" != "$_newh" ]; then
+      die 5 "integrity check failed for $_p at $_ver"
+    fi
+  done <"$_files"
+
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _staged="$_stage/$_p"
+    [ -f "$_staged" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    mkdir -p "$(dirname "$_dest")" || die 4 "cannot create directory for $_p"
+    mv "$_staged" "$_dest" || die 4 "cannot install $_p"
+  done <"$_files"
+
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    if grep -qxF "$_p" "$_files"; then
+      continue
+    fi
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -f "$_dest" ]; then
+      rm -f "$_dest" || die 4 "cannot remove $_p"
+    fi
+  done <"$_oldpaths"
+
+  write_lock "$_repo" "$_ver" "$_mods" "$_manifest"
+  ensure_blocks "$_repo" "$_mods"
+  if [ "v$_oldver" = "$_ver" ]; then
+    printf 'Restored %s in %s\n' "$_ver" "$_repo"
+  else
+    printf 'Updated v%s to %s in %s\n' "$_oldver" "$_ver" "$_repo"
+  fi
+}
+
+cmd_check() {
+  _repo_arg=""
+  IGNORES=$TMPDIR_AII/check_ignores
+  : >"$IGNORES"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --ignore)
+        [ $# -ge 2 ] || die 2 "--ignore requires a value"
+        contains_dotdot "$2" && die 2 "invalid path: $2"
+        printf '%s\n' "$2" >>"$IGNORES"
+        shift 2
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        [ -z "$_repo_arg" ] || die 2 "unexpected argument: $1"
+        _repo_arg=$1
+        shift
+        ;;
+    esac
+  done
+  load_pack
+  if [ -n "$_repo_arg" ]; then
+    _repo=$(resolve_repo_root "$_repo_arg") || die 4 "no .ai-instructions.lock found from $_repo_arg"
+  else
+    _repo=$(resolve_repo_root "$PWD") || die 4 "no .ai-instructions.lock found from $PWD"
+  fi
+  _lock="$_repo/.ai-instructions.lock"
+  _paths=$TMPDIR_AII/check_paths
+  lock_paths "$_lock" >"$_paths"
+  _bad=0
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    if is_ignored "$_p"; then
+      continue
+    fi
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -L "$_dest" ]; then
+      printf 'modified: %s\n' "$_p"
+      _bad=1
+      continue
+    fi
+    if [ ! -f "$_dest" ]; then
+      printf 'missing: %s\n' "$_p"
+      _bad=1
+      continue
+    fi
+    _lh=$(lock_hash "$_lock" "$_p")
+    _ch=$(file_hash "$_dest")
+    if [ "$_ch" != "$_lh" ]; then
+      printf 'modified: %s\n' "$_p"
+      _bad=1
+    fi
+  done <"$_paths"
+  if [ "$_bad" -eq 0 ]; then
+    printf 'ok\n'
+  fi
+  _cur=$(lock_version "$_lock")
+  _latest=$(latest_tag) || exit $?
+  if [ -n "$_latest" ] && [ "v$_cur" != "$_latest" ]; then
+    _max=$(printf '%s\n%s\n' "v$_cur" "$_latest" | LC_ALL=C sort -V | tail -n 1)
+    if [ "$_max" = "$_latest" ]; then
+      printf 'outdated: v%s -> %s\n' "$_cur" "$_latest"
+    fi
+  fi
+  exit "$_bad"
+}
+
+cmd_diff() {
+  _a1=""
+  _a2=""
+  _n=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        _n=$((_n + 1))
+        if [ "$_n" -eq 1 ]; then
+          _a1=$1
+        elif [ "$_n" -eq 2 ]; then
+          _a2=$1
+        else
+          die 2 "unexpected argument: $1"
+        fi
+        shift
+        ;;
+    esac
+  done
+  _path_arg=""
+  _repo_arg=""
+  if [ "$_n" -eq 2 ]; then
+    _path_arg=$_a1
+    _repo_arg=$_a2
+  elif [ "$_n" -eq 1 ]; then
+    if [ -d "$_a1" ]; then
+      _repo_arg=$_a1
+    else
+      _path_arg=$_a1
+    fi
+  fi
+  if [ -n "$_path_arg" ]; then
+    contains_dotdot "$_path_arg" && die 2 "invalid path: $_path_arg"
+  fi
+  load_pack
+  if [ -n "$_repo_arg" ]; then
+    _repo=$(resolve_repo_root "$_repo_arg") || die 4 "no .ai-instructions.lock found from $_repo_arg"
+  else
+    _repo=$(resolve_repo_root "$PWD") || die 4 "no .ai-instructions.lock found from $PWD"
+  fi
+  _lock="$_repo/.ai-instructions.lock"
+  _ver="v$(lock_version "$_lock")"
+  _files=$TMPDIR_AII/diff_files
+  if [ -n "$_path_arg" ]; then
+    printf '%s\n' "${_path_arg#./}" >"$_files"
+  else
+    : >"$_files"
+    lock_paths "$_lock" >"$TMPDIR_AII/diff_lockpaths"
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      _dest="$_repo/.ai-instructions/$_p"
+      [ -f "$_dest" ] || continue
+      _lh=$(lock_hash "$_lock" "$_p")
+      _ch=$(file_hash "$_dest")
+      if [ "$_ch" != "$_lh" ]; then
+        printf '%s\n' "$_p" >>"$_files"
+      fi
+    done <"$TMPDIR_AII/diff_lockpaths"
+  fi
+  _changed=0
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    if [ -L "$_dest" ]; then
+      die 4 "not a regular file: $_p"
+    fi
+    if [ ! -f "$_dest" ]; then
+      die 4 "local file not found: $_p"
+    fi
+    git -C "$PACK" show "$_ver:$_p" >"$TMPDIR_AII/diff_base" 2>/dev/null || die 4 "file not found in $_ver: $_p"
+    if diff -u --label "$_ver:$_p" --label "local:$_p" "$TMPDIR_AII/diff_base" "$_dest"; then
+      :
+    else
+      _changed=1
+    fi
+  done <"$_files"
+  exit "$_changed"
+}
+
+cmd_promote() {
+  _branch=""
+  _include_new=0
+  _repo_arg=""
+  _paths=$TMPDIR_AII/promote_paths
+  : >"$_paths"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --branch)
+        [ $# -ge 2 ] || die 2 "--branch requires a value"
+        _branch=$2
+        shift 2
+        ;;
+      --include-new)
+        _include_new=1
+        shift
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        if [ -d "$1" ]; then
+          _repo_arg=$1
+        else
+          contains_dotdot "$1" && die 2 "invalid path: $1"
+          printf '%s\n' "${1#./}" >>"$_paths"
+        fi
+        shift
+        ;;
+    esac
+  done
+  load_pack
+  if [ -n "$_repo_arg" ]; then
+    _repo=$(resolve_repo_root "$_repo_arg") || die 4 "no .ai-instructions.lock found from $_repo_arg"
+  else
+    _repo=$(resolve_repo_root "$PWD") || die 4 "no .ai-instructions.lock found from $PWD"
+  fi
+  _lock="$_repo/.ai-instructions.lock"
+  [ -f "$_lock" ] || die 4 "lock not found: $_lock"
+  if [ -n "$(git -C "$PACK" status --porcelain)" ]; then
+    die 3 "pack working tree is not clean: $PACK"
+  fi
+  _candidates=$TMPDIR_AII/promote_candidates
+  : >"$_candidates"
+  if [ -s "$_paths" ]; then
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      _dest="$_repo/.ai-instructions/$_p"
+      _lh=$(lock_hash "$_lock" "$_p")
+      if [ -n "$_lh" ]; then
+        if [ -L "$_dest" ]; then
+          die 3 "refusing to promote a symbolic link: $_p"
+        fi
+        if [ ! -f "$_dest" ]; then
+          die 4 "local file not found: $_p"
+        fi
+        _ch=$(file_hash "$_dest")
+        if [ "$_ch" != "$_lh" ]; then
+          printf '%s\n' "$_p" >>"$_candidates"
+        fi
+      else
+        if [ "$_include_new" -ne 1 ]; then
+          die 3 "not a managed file: $_p (use --include-new)"
+        fi
+        case "$_p" in
+          core/* | languages/*) ;;
+          *) die 3 "new files are only allowed under core/ or languages/: $_p" ;;
+        esac
+        if [ -L "$_dest" ]; then
+          die 3 "refusing to promote a symbolic link: $_p"
+        fi
+        if [ ! -f "$_dest" ]; then
+          die 4 "local file not found: $_p"
+        fi
+        printf '%s\n' "$_p" >>"$_candidates"
+      fi
+    done <"$_paths"
+  else
+    lock_paths "$_lock" >"$TMPDIR_AII/promote_lockpaths"
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      _dest="$_repo/.ai-instructions/$_p"
+      [ -f "$_dest" ] || continue
+      if [ -L "$_dest" ]; then
+        die 3 "refusing to promote a symbolic link: $_p"
+      fi
+      _lh=$(lock_hash "$_lock" "$_p")
+      _ch=$(file_hash "$_dest")
+      if [ "$_ch" != "$_lh" ]; then
+        printf '%s\n' "$_p" >>"$_candidates"
+      fi
+    done <"$TMPDIR_AII/promote_lockpaths"
+  fi
+  LC_ALL=C sort -u -o "$_candidates" "$_candidates"
+  if [ ! -s "$_candidates" ]; then
+    printf 'Nothing to promote.\n'
+    exit 0
+  fi
+  _repo_name=$(basename "$_repo")
+  if [ -z "$_branch" ]; then
+    _branch="docs/promote-$_repo_name-$(date -u +%Y%m%d-%H%M%S)"
+  fi
+  case "$_branch" in
+    "" | -*) die 2 "invalid branch: $_branch" ;;
+  esac
+  git -C "$PACK" check-ref-format --branch "$_branch" >/dev/null 2>&1 ||
+    die 2 "invalid branch: $_branch"
+  if git -C "$PACK" show-ref --verify --quiet "refs/heads/$_branch"; then
+    die 3 "branch already exists in pack: $_branch"
+  fi
+  git -C "$PACK" checkout -b "$_branch" >/dev/null 2>&1 || die 3 "cannot create branch: $_branch"
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    _dest="$_repo/.ai-instructions/$_p"
+    mkdir -p "$(dirname "$PACK/$_p")" || die 4 "cannot create directory for $_p"
+    cp "$_dest" "$PACK/$_p" || die 4 "cannot copy $_p"
+    git -C "$PACK" add -- "$_p" || die 3 "cannot stage $_p"
+  done <"$_candidates"
+  git -C "$PACK" commit -q -m "docs: promote changes from $_repo_name" || die 3 "cannot commit promoted changes"
+  printf 'Promoted %s file(s) to branch %s in %s\n' "$(wc -l <"$_candidates" | tr -d ' ')" "$_branch" "$PACK"
+}
+
+cmd_status() {
+  _roots=$TMPDIR_AII/status_roots
+  : >"$_roots"
+  IGNORES=$TMPDIR_AII/status_ignores
+  : >"$IGNORES"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --root)
+        [ $# -ge 2 ] || die 2 "--root requires a value"
+        printf '%s\n' "$2" >>"$_roots"
+        shift 2
+        ;;
+      --ignore)
+        [ $# -ge 2 ] || die 2 "--ignore requires a value"
+        contains_dotdot "$2" && die 2 "invalid path: $2"
+        printf '%s\n' "$2" >>"$IGNORES"
+        shift 2
+        ;;
+      --*)
+        die 2 "unknown option: $1"
+        ;;
+      -*)
+        die 2 "unknown option: $1"
+        ;;
+      *)
+        die 2 "unexpected argument: $1"
+        ;;
+    esac
+  done
+  load_pack
+  if [ ! -s "$_roots" ]; then
+    read_config_roots >"$_roots"
+  fi
+  if [ ! -s "$_roots" ]; then
+    die 4 "no roots configured (run 'aii init --roots R')"
+  fi
+  _locks=$TMPDIR_AII/status_locks
+  : >"$_locks"
+  while IFS= read -r _root; do
+    [ -n "$_root" ] || continue
+    [ -d "$_root" ] || continue
+    find "$_root" -maxdepth 4 -name .ai-instructions.lock -not -path '*/.git/*' 2>/dev/null >>"$_locks"
+  done <"$_roots"
+  LC_ALL=C sort -u -o "$_locks" "$_locks"
+  _bad=0
+  while IFS= read -r _lock; do
+    [ -n "$_lock" ] || continue
+    _repo=$(dirname "$_lock")
+    _ver=$(lock_version "$_lock")
+    _state=ok
+    lock_paths "$_lock" >"$TMPDIR_AII/status_paths"
+    while IFS= read -r _p; do
+      [ -n "$_p" ] || continue
+      if is_ignored "$_p"; then
+        continue
+      fi
+      _dest="$_repo/.ai-instructions/$_p"
+      if [ -L "$_dest" ]; then
+        _state=modified
+        break
+      fi
+      if [ ! -f "$_dest" ]; then
+        _state=missing
+        break
+      fi
+      _lh=$(lock_hash "$_lock" "$_p")
+      _ch=$(file_hash "$_dest")
+      if [ "$_ch" != "$_lh" ]; then
+        _state=modified
+        break
+      fi
+    done <"$TMPDIR_AII/status_paths"
+    if [ "$_state" = ok ]; then
+      _latest=$(latest_tag) || exit $?
+      if [ -n "$_latest" ] && [ "v$_ver" != "$_latest" ]; then
+        _max=$(printf '%s\n%s\n' "v$_ver" "$_latest" | LC_ALL=C sort -V | tail -n 1)
+        if [ "$_max" = "$_latest" ]; then
+          _state=outdated
+        fi
+      fi
+    fi
+    printf '%s  v%s  %s\n' "$_repo" "$_ver" "$_state"
+    if [ "$_state" != ok ]; then
+      _bad=1
+    fi
+  done <"$_locks"
+  exit "$_bad"
+}
+
+# ------------------------------------------------------------------ main
+
+_cmd=${1:-}
+if [ $# -gt 0 ]; then
+  shift
+fi
+case "$_cmd" in
+  init)
+    cmd_init "$@"
+    ;;
+  install)
+    cmd_install "$@"
+    ;;
+  update)
+    cmd_update "$@"
+    ;;
+  check)
+    cmd_check "$@"
+    ;;
+  diff)
+    cmd_diff "$@"
+    ;;
+  promote)
+    cmd_promote "$@"
+    ;;
+  status)
+    cmd_status "$@"
+    ;;
+  help | -h | --help)
+    usage
+    exit 0
+    ;;
+  "")
+    usage >&2
+    exit 2
+    ;;
+  *)
+    err "unknown command: $_cmd"
+    usage >&2
+    exit 2
+    ;;
+esac
