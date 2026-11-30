@@ -282,3 +282,12 @@ O usuário aprovou o `SPEC.md` sem ajustes. Status alterado para `aprovado`; kic
 - D43: O índice gerenciado passa a ser `core/README.md`; o bloco aponta para `.ai-instructions/core/README.md`. O `README.md` da raiz é humano, com switcher e links para `docs/for_peoples`. Refina D23 e D41. — motivo: mantém todo link relativo resolvendo e o consumidor enxuto. Alternativas descartadas: instalar `docs/for_peoples` no consumidor (infla o conjunto) e aceitar o link quebrado.
 
 **Impacto:** `bin/aii` (conjunto gerenciado e bloco), novo `core/README.md`, dois testes ajustados e AC-1 atualizado. Suíte 40/40 verde e `make lint` limpo.
+
+## Emenda pós-aprovação — 2026-11-29
+
+**Contexto:** `v1.0.0` foi criada e publicada como tag leve (`git cat-file -t v1.0.0` → `commit`), antes de a D34 ser aplicada. O `aii` não depende do tipo da tag — `git show <tag>:<path>`, `git rev-parse refs/tags/<tag>` e `git tag --list --sort=-v:refname` funcionam igual — e o `release.yml` dispara em qualquer tag `v*`. As duas diferenças que importam são operacionais: `git push --follow-tags` não envia tags leves, e `git describe --abbrev=0` falha quando só existem tags leves.
+
+**Decisão**
+- D44: `v1.0.0` permanece leve como exceção registrada; a partir de `v1.1.0`, toda tag de release é anotada com `git tag -a vX.Y.Z -m "chore(release): vX.Y.Z"` e publicada com `git push origin vX.Y.Z`, nunca com `--follow-tags`. Refina D34. — motivo: reescrever uma tag já publicada exige `push --force` e cria divergência em quem já fez fetch, sem ganho funcional; anotar a partir da próxima elimina as duas armadilhas e preserva autor, data e mensagem da release.
+
+**Impacto:** nenhum código. Apenas `docs/spec/Kickoff.md`. `v1.0.0` continua instalável por `aii install <repo> --version v1.0.0`.
