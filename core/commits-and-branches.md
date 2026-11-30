@@ -23,7 +23,7 @@ These rules apply to every change the AI makes in this repository.
   - `docs:` changes documentation.
   - `refactor:` restructures code without changing behavior.
   - `perf:` improves performance.
-  - `test:` adds or changes tests.
+  - `test:` adds tests; changes an existing test only with approval (see core/change-control.md).
   - `build:` changes the build system or dependencies.
   - `ci:` changes continuous integration and/or deployment configuration.
   - `style:` formatting only (whitespace, missing periods and commas, etc.); it must not change behavior.
@@ -35,7 +35,8 @@ These rules apply to every change the AI makes in this repository.
 
   BREAKING CHANGE: clients must migrate to /v2/auth.
   ```
-- Never commit secrets, credentials, `.env` files, build artifacts, or generated files. Make sure they are covered by `.gitignore`.
+- A breaking change is a contract change: obtain explicit approval before implementing it and record the decision in `docs/spec/SPEC.md` (see [Change control](./change-control.md)).
+- Never commit secrets, credentials, `.env` files, build artifacts, or generated files. Make sure they are covered by `.gitignore` (see core/environment.md).
 - Run the project's linters/formatters before committing and use pre-commit hooks when available.
 
 ### INCOMPLETE COMMITS

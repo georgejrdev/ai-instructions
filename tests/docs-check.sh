@@ -3,7 +3,7 @@
 set -eu
 
 root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
-docs="$root/docs/for_peoples"
+docs="$root/docs/human_guide"
 
 if [ ! -d "$docs" ]; then
   echo "docs-check: $docs does not exist yet; create the en/ and pt-BR/ documentation first." >&2
@@ -38,7 +38,8 @@ fi
   find "$docs" -type f -name '*.md'
   if [ -f "$root/README.md" ]; then printf '%s\n' "$root/README.md"; fi
   if [ -f "$root/AGENTS.md" ]; then printf '%s\n' "$root/AGENTS.md"; fi
-  if [ -d "$root/core" ]; then find "$root/core" -type f -name '*.md'; fi
+  # LICENSE.md is a verbatim legal template; it is not project documentation.
+  if [ -d "$root/core" ]; then find "$root/core" -type f -name '*.md' ! -name 'LICENSE.md'; fi
 } | LC_ALL=C sort | while IFS= read -r file; do
   dir=$(dirname "$file")
 

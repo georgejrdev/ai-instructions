@@ -48,8 +48,9 @@ No task shall be considered complete based solely on the absence of syntax or co
 
 ## SAFETY AND GOVERNANCE (PREVENTING REGRESSIONS)
 - **Pre-and-Post Regression Check:** the AI must execute the relevant test suite *before* making any changes (to verify environment stability) and *immediately after* completing the code changes.
-- **No Mutation of Legacy Tests:** if a pre-existing test breaks after introducing new code, **the new code is deemed incorrect**. The AI is strictly prohibited from modifying, mocking, or deleting legacy tests to force new code to pass.
-- **Exception process:** if a legacy test is genuinely wrong or the business requirement has explicitly changed, document the reason, obtain explicit authorization, and make the change in a separate `test:` or `refactor:` commit.
+- **No Mutation of Tests:** if a pre-existing test breaks after introducing new code, **the new code is deemed incorrect**. The AI is strictly prohibited from modifying, mocking, disabling, or deleting a test to force new code to pass.
+- **Test changes require approval:** any edit to an existing test — assertion, name, structure, fixture, snapshot, `skip`/`only`, or deletion — requires explicit approval from the programmer before the edit, recorded in the commit body. Creating a new test does not require approval. See [Change control](./change-control.md).
+- **Approved changes are separate:** an approved test change lands in a `test:` commit (or the `test:` part of the change), never hidden inside a `feat:` or `fix:`.
 
 ## TEST DATA AND FIXTURES
 - Use factories/builders instead of large static fixtures.
@@ -83,6 +84,7 @@ A task is done only when:
 ## WHAT NOT TO DO
 - Do not test implementation details instead of behavior.
 - Do not disable, skip, or delete tests to make the suite pass.
+- Do not edit an existing test without explicit approval (see core/change-control.md).
 - Do not use `.skip`/`.only` without a linked issue.
 - Do not over-mock or mock the unit under test.
 - Do not assert on log output unless logging is the requirement.

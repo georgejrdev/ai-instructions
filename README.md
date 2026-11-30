@@ -1,4 +1,4 @@
-English | [Português](docs/for_peoples/pt-BR/README.md)
+English | [Português](docs/human_guide/pt-BR/README.md)
 
 # AI Instructions
 
@@ -75,6 +75,6 @@ The instructions live in [core/README.md](core/README.md). Read it first, then t
 
 ## Documentation
 
-- [Full guide](docs/for_peoples/en/README.md)
-- [Installation](docs/for_peoples/en/installation.md)
-- [Usage](docs/for_peoples/en/usage.md)
+- [Full guide](docs/human_guide/en/README.md)
+- [Installation](docs/human_guide/en/installation.md)
+- [Usage](docs/human_guide/en/usage.md)
