@@ -1,7 +1,8 @@
 # AI Instructions — Especificação
 
-**Status:** aprovado
-**Última atualização:** 2026-11-28
+**Status:** aprovado (ciclo v2)
+**Versão especificada:** 2.0.0
+**Última atualização:** 2026-11-30
 
 ## 1. Problema
 
@@ -9,17 +10,25 @@ Instruções para agentes de código são copiadas manualmente de projeto para p
 
 Hoje este diretório é um conjunto de documentos Markdown sem versionamento, sem instalação e sem verificação de divergência.
 
+Além da distribuição, os projetos não compartilham um padrão mínimo de documentação, licença e disciplina de mudança. Cada repositório decide sozinho onde fica a documentação de design, qual licença usar, como tratar `.env` e se pode alterar um teste para a suíte passar. O agente redescobre o padrão a cada projeto e, quando erra, o erro é caro: teste afrouxado, contrato quebrado sem aviso, licença ausente.
+
 ## 2. Usuários e casos de uso
 
 **Usuário primário:** um desenvolvedor solo que trabalha em 5–15 repositórios locais com agentes de código, em Linux, principalmente em Java.
 
-Casos de uso:
+Casos de uso do pacote:
 - Instalar o pacote em um repositório novo com um comando, sem copiar arquivos à mão.
 - Descobrir quais repositórios têm cópia, em qual versão e se algum arquivo foi alterado.
 - Ver o diff de um arquivo alterado contra a versão que foi instalada.
 - Resolver a alteração: restaurar do pacote, promover ao pacote ou ignorar naquela execução.
 - Atualizar um repositório para uma versão explícita, sem perder trabalho local.
 - Adicionar as regras de Java sem carregar regras de outras linguagens.
+
+Casos de uso das regras de projeto (v2):
+- Encontrar a documentação de design e o guia humano de qualquer projeto no mesmo caminho.
+- Registrar um link do Figma no mesmo change em que ele foi recebido, sem depender da memória.
+- Saber, sem perguntar, qual licença o projeto usa e onde ela está.
+- Recusar uma alteração de teste ou de contrato sem confirmação explícita do programador.
 
 ## 3. Objetivos
 
@@ -28,6 +37,9 @@ Casos de uso:
 - Permitir três decisões explícitas: restaurar, promover ou ignorar.
 - Manter o núcleo agnóstico de stack e carregar o módulo Java apenas quando declarado.
 - Preservar a descoberta: um agente que abre o repositório encontra as instruções em um clone normal.
+- Tornar previsível o layout de documentação, o log de design e a licença de todo projeto.
+- Dar a cada regra um único documento dono, sem repetição entre documentos.
+- Impedir, por instrução explícita, alteração de teste ou de contrato sem confirmação.
 
 ## 4. Não-objetivos
 
@@ -39,28 +51,96 @@ Casos de uso:
 - Não publica em registry público nem mantém changelog público como requisito.
 - Não faz merge automático de conteúdo Markdown.
 - Não mantém registro global de repositórios instalados.
+- Não valida o conteúdo de `DESIGN.md`, a autoria de um link do Figma ou a conformidade das regras por ferramenta.
+- Não decide questões jurídicas nem substitui aconselhamento legal sobre licença.
 
 ## 5. Escopo
 
-### MVP
+### MVP (v1.0.0)
 - Repositório git próprio com `main` e tags `vX.Y.Z`.
 - Núcleo de instruções mantido (commits/branches, testes, CI/CD, documentação).
 - Módulo Java inicial.
 - CLI `bin/aii` em shell POSIX, inteiramente em inglês, com `init`, `install`, `update`, `check`, `diff`, `promote` e `status`, além de `--ignore` para suprimir divergência.
 - Conteúdo vendorizado em `.ai-instructions/` e bloco gerenciado em `AGENTS.md`.
 - Conjunto gerenciado no consumidor: `core/` (incluindo `core/README.md`) e os módulos declarados; `bin/`, `VERSION`, `docs/`, `tests/` e o `README.md` humano ficam no pacote.
-- Documentação do pacote em inglês e `pt-BR` (`README.md` + `docs/for_peoples`).
+- Documentação do pacote em inglês e `pt-BR` (`README.md` + `docs/human_guide`, após a renomeação da v2).
 - Lock com versão, origem, módulos e hash por arquivo, em formato de linhas.
 - Diff de três vias e as três resoluções.
 - Descoberta de cópias por varredura de raízes configuradas.
 - Testes de shell, lint, CI e processo de release por tag.
 
+### v2.0.0 — Regras de projeto
+
+Quatro documentos novos e um template no núcleo, mais a reescrita de dois documentos existentes. Nenhuma mudança no CLI: o conjunto gerenciado já inclui qualquer `core/*.md` plano.
+
+| Arquivo | Papel |
+| --- | --- |
+| `core/design.md` | Early return, SOLID com exceção negociada, DIP/DI e ausência de obsessão por primitivos. |
+| `core/environment.md` | `.env`, `.env.example`, segredos, rotação e secrets de CI. |
+| `core/licensing.md` | AGPL-3.0-or-later, cópia do template, seção no README e metadata por stack. |
+| `core/change-control.md` | Confirmação para alteração de teste e de contrato; processo e registro. |
+| `core/LICENSE.md` | Texto canônico da AGPL v3 com a linha de copyright; copiado para `LICENSE` na raiz. |
+| `core/documentation.md` | Reescrito: `docs/design`, `docs/human_guide`, `docs/spec` e a regra do `DESIGN.md`. |
+| `core/written-tests.md` | Perde a exceção restrita a testes legados e aponta para `change-control.md`. |
+| `core/commits-and-branches.md` | Aponta `.env` para `environment.md` e contrato para `change-control.md`, sem repetir a regra. |
+| `core/README.md` | Índice com DOCUMENTS e TEMPLATES, mais o registro da isenção E1. |
+
+Conteúdo mínimo de `core/documentation.md`:
+- `docs/` é o único lar da documentação de projeto.
+- Obrigatórios: `docs/design/DESIGN.md` e `docs/human_guide/{en,pt-BR}/`.
+- `docs/spec/` existe apenas depois de um kickoff; nenhuma outra subpasta sem pedido explícito.
+- `DESIGN.md` contém primeiro os links do Figma e depois as decisões; cada decisão tem data, contexto, decisão, justificativa, alternativas e status; links são append-only; sem links, a seção declara `none`.
+- `DESIGN.md` é arquivo único em inglês e fica fora da paridade `en`/`pt-BR`; `human_guide` mantém a paridade e o switcher.
+- `docs/for_peoples` deixa de existir; o nome canônico é `human_guide`, sem alias.
+
+Conteúdo mínimo de `core/design.md`:
+- Early return com guard clause; proibido `else` depois de `return`/`throw`/`continue`; no máximo dois níveis de aninhamento; acima disso, extrair função.
+- SOLID não é regra máxima: desvio exige parada antes do código, apresentação de conflito, opções e trade-off, "sim" explícito e registro datado em `DESIGN.md`.
+- DIP: módulo de alto nível depende de interface, nunca de módulo de baixo nível concreto. DI: dependência recebida por construtor. Domínio não instancia infraestrutura; composição acontece na borda; service locator e singleton estático são proibidos.
+- `ComplexType<T>` no domínio e nas assinaturas públicas do domínio; primitivo permitido na borda, convertido uma única vez na entrada.
+
+Conteúdo mínimo de `languages/java/INSTRUCTIONS.md` (além das três regras atuais):
+```java
+public interface ComplexType<T> {
+    T value();
+    ComplexType<T> withValue(T value);
+    void validate();
+    boolean isValid();
+}
+```
+- Construção por fábrica ou construtor que valida e recusa valor inválido; sem setter público; `equals`, `hashCode` e `toString` derivam do valor.
+- Exemplo `Email` com validação, no lugar de `String`.
+- Toda implementação tem teste de valor válido, valor inválido e rejeição na construção.
+
+Conteúdo mínimo de `core/licensing.md`:
+- Todo projeto usa `AGPL-3.0-or-later`.
+- `LICENSE` na raiz é cópia literal de `core/LICENSE.md`, sem edição.
+- Seção License no README em inglês e no `human_guide` em `en` e `pt-BR`, com o aviso "either version 3 of the License, or (at your option) any later version".
+- Metadata por stack com o identificador SPDX (exemplos: `<licenses>` no `pom.xml`, `"license"` no `package.json`, `license` no `pyproject.toml`).
+- Sem cabeçalho SPDX por arquivo.
+- Mudar a licença de um projeto é mudança de contrato (ver `change-control.md`).
+
+Conteúdo mínimo de `core/change-control.md`:
+- Confirmação explícita significa mensagem do programador que nomeia a mudança; o registro vai no corpo do commit (`Approved-by: <nome>, <data>`) e, quando for contrato, na SPEC do ciclo.
+- Teste: qualquer edição em teste existente exige confirmação prévia — asserção, nome, estrutura, fixture, snapshot, `skip`/`only` ou remoção. Criar teste novo não exige. Configuração de teste que altere execução ou cobertura conta como teste. Uma confirmação pode cobrir um contrato e as edições de teste nomeadas.
+- Contrato: lista fechada — API HTTP (rota, payload, status); CLI (comando, flag, saída, exit code); API pública de biblioteca; formato de arquivo próprio; schema de banco e migrações; eventos/mensagens; chaves de configuração e variáveis de ambiente.
+- Processo: diff do contrato, impacto, plano de migração, "sim" explícito, registro na SPEC, `!` e rodapé `BREAKING CHANGE`; projeto publicado ganha bump SemVer e nota de migração no `human_guide`.
+
+Conteúdo mínimo de `core/environment.md`:
+- `.env` é local, ignorado pelo git e nunca versionado.
+- `.env.example` é versionado, sem valores reais, e mantido em sincronia com as chaves usadas.
+- `.gitignore` cobre `.env*`, exceto `.env.example`.
+- O agente nunca imprime, loga ou commita valores; pode ler `.env.example` e listar nomes de chave.
+- Segredo exposto exige rotação, não apenas remoção do histórico.
+- CI usa secrets do provedor; testes usam fixtures, nunca credenciais reais.
+- Ordem de carregamento e exemplo por stack (Java/Spring, Node, Python).
+
 ### Estrutura do repositório
 
 ```text
 /
-├── README.md              # índice para agentes e humanos
-├── VERSION                # 1.0.0
+├── README.md              # índice para humanos
+├── VERSION                # 2.0.0
 ├── AGENTS.md              # descoberta do próprio pacote
 ├── bin/aii                # CLI em shell POSIX
 ├── core/
@@ -68,28 +148,42 @@ Casos de uso:
 │   ├── commits-and-branches.md
 │   ├── written-tests.md
 │   ├── ci-cd.md
-│   └── documentation.md
+│   ├── documentation.md
+│   ├── design.md
+│   ├── environment.md
+│   ├── licensing.md
+│   ├── change-control.md
+│   └── LICENSE.md         # template; copiado para LICENSE no consumidor
 ├── languages/
 │   └── java/INSTRUCTIONS.md
 ├── docs/
-│   ├── for_peoples/{en,pt-BR}/
+│   ├── human_guide/{en,pt-BR}/
 │   └── spec/
 └── tests/                 # testes de shell
 ```
 
+### Isenção E1 — o pacote
+
+O pacote é a única exceção às regras que publica:
+- Não tem `LICENSE`: é ferramenta privada; o texto legal que distribui é template para os consumidores.
+- Não tem `docs/design/DESIGN.md`: não tem interface visual; suas decisões de design estão na SPEC e no `Kickoff.md`.
+
+A isenção é registrada em `core/README.md` e termina se o pacote for publicado ou distribuído como produto. Nenhum documento novo pode exigir `LICENSE` ou `DESIGN.md` do próprio pacote.
+
 ### Módulo Java
 
-`languages/java/INSTRUCTIONS.md` contém exatamente três regras:
+Mantém as três regras do MVP:
 
 1. Todo projeto Java usa o groupId padrão `dev.georgejr`.
 2. Todo projeto Java usa Maven; Gradle não é usado.
 3. Java 21 é a versão padrão do projeto.
 
-Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xml`.
+A detecção continua considerando apenas `pom.xml`.
 
 ### Depois
-- Módulos para outras linguagens.
-- Regras adicionais de Java além das três do MVP.
+- Módulos para outras linguagens, com a variante de tipo complexo de cada uma.
+- Verificação mecânica opcional (comando `doctor`) se a conformidade derivar na prática.
+- Página de licença própria no `human_guide`, se a seção no README se mostrar insuficiente.
 
 ## 6. Requisitos funcionais
 
@@ -109,6 +203,16 @@ Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xm
 | R12 | Instalar o módulo Java apenas quando declarado | must |
 | R13 | Falhar com código de saída distinto por tipo de erro | must |
 | R14 | Inicializar a configuração local com `pack_path` e `roots` | must |
+| R15 | Exigir `docs/design/DESIGN.md` e `docs/human_guide/{en,pt-BR}/`; `docs/spec/` só após kickoff | must |
+| R16 | Registrar todo link do Figma em `DESIGN.md`, antes das decisões, no mesmo change | must |
+| R17 | Definir early return, SOLID com exceção negociada, DIP/DI e `ComplexType` em `core/design.md` | must |
+| R18 | Definir o contrato imutável de `ComplexType<T>` e o exemplo `Email` no módulo Java | must |
+| R19 | Exigir `AGPL-3.0-or-later`, com `LICENSE` copiado do template, seção no README e metadata | must |
+| R20 | Exigir confirmação prévia para qualquer edição em teste existente | must |
+| R21 | Exigir confirmação, registro e `BREAKING CHANGE` para mudança de contrato | must |
+| R22 | Definir o fluxo de `.env` e `.env.example` em `core/environment.md` | must |
+| R23 | Indexar os novos documentos e o template em `core/README.md`, separando regras de artefato | must |
+| R24 | Renomear `docs/for_peoples` para `docs/human_guide` em regra, pacote, README e testes | must |
 
 ## 7. Requisitos não-funcionais
 
@@ -127,6 +231,13 @@ Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xm
 - SemVer: *breaking* = regra removida/renomeada, contrato de comando ou exit code alterado; *minor* = nova regra, módulo ou comando; *patch* = correção de texto ou bug.
 - `make lint` e `make test` são as entradas únicas, executadas localmente e no CI.
 - CI em pull request e push na `main`; release somente em tag `v*` validada contra `VERSION`.
+- Documentos de `core/` são planos: `core/*.md`. O template `core/LICENSE.md` é o único arquivo não instrutivo do núcleo.
+- Adicionar regra em `core/*.md` não muda o CLI: entra no conjunto gerenciado automaticamente.
+- `docs/human_guide` mantém paridade `en`/`pt-BR`; `docs/design/DESIGN.md` e `docs/spec` ficam fora da paridade.
+- A licença é entregue offline: o texto vem do template e é idêntico em todo projeto.
+- Confirmações exigidas por `change-control.md` ficam registradas em artefato durável, nunca só na conversa.
+- O pacote é isento de `LICENSE` e `docs/design` (E1); nenhuma regra pode sinalizar essa isenção como violação.
+- Cada regra tem um único documento dono; documentos que a citam apenas apontam para o dono.
 
 ## 8. Critérios de aceitação
 
@@ -150,18 +261,34 @@ Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xm
 - [ ] AC-18: o CI falha quando a paridade `en`/`pt-BR` quebra ou um link relativo não resolve.
 - [ ] AC-19: `release.yml` falha quando a tag não coincide com `VERSION`.
 - [ ] AC-20: o bootstrap documentado (clone, symlink, `aii init`) deixa `aii check` funcional em um repositório novo.
-- [ ] AC-21: `languages/java/INSTRUCTIONS.md` declara apenas groupId `dev.georgejr`, Maven e Java 21.
+- [ ] AC-21: `languages/java/INSTRUCTIONS.md` mantém as três regras de stack: groupId `dev.georgejr`, Maven e Java 21.
+- [ ] AC-22: `core/documentation.md` não menciona `for_peoples` e exige `docs/design/DESIGN.md` e `docs/human_guide/{en,pt-BR}/`, tratando `docs/spec/` como opcional.
+- [ ] AC-23: `docs/human_guide/{en,pt-BR}` do pacote existem, com paridade e switcher resolvendo; `tests/docs-check.sh` valida `human_guide` e `make test` fica verde com `core/LICENSE.md` presente.
+- [ ] AC-24: `core/design.md`, `core/environment.md`, `core/licensing.md`, `core/change-control.md` e `core/LICENSE.md` existem; `core/README.md` lista os quatro em DOCUMENTS e o template em TEMPLATES com a instrução de cópia.
+- [ ] AC-25: `aii install` de `v2.0.0` instala os dez arquivos de `core/` e o lock os lista com hash; nenhum arquivo de `bin/` mudou nesta release.
+- [ ] AC-26: `core/design.md` define early return com limite de dois níveis e proibição de `else` após saída, DIP como dependência de interface e DI por construtor, e desvio de SOLID com parada e registro em `DESIGN.md`.
+- [ ] AC-27: `languages/java/INSTRUCTIONS.md` mantém groupId, Maven e Java 21 e adiciona `ComplexType<T>` com `value`, `withValue`, `validate`, `isValid`, `toString`, fábrica que rejeita valor inválido, ausência de setter e exemplo `Email`.
+- [ ] AC-28: `core/licensing.md` manda copiar `core/LICENSE.md` para `LICENSE` sem editar, exige seção License em inglês e em `pt-BR`, exige metadata por stack e proíbe cabeçalho por arquivo.
+- [ ] AC-29: `core/change-control.md` exige confirmação prévia para qualquer edição de teste existente, libera teste novo e registra `Approved-by` no corpo do commit.
+- [ ] AC-30: `core/change-control.md` lista os contratos de D57 e o processo de D58, incluindo `!` e `BREAKING CHANGE`.
+- [ ] AC-31: `core/written-tests.md` não restringe mais a proibição a testes legados, referencia `change-control.md` e mantém a regra de que código novo é culpado quando um teste pré-existente quebra.
+- [ ] AC-32: `core/environment.md` exige `.env` ignorado, `.env.example` versionado e sincronizado, proibição de imprimir valores, rotação de segredo exposto e secrets de CI.
+- [ ] AC-33: `core/README.md` registra a isenção E1 e o pacote permanece sem `LICENSE` e sem `docs/design/`.
+- [ ] AC-34: `VERSION` = `2.0.0`, tag anotada `v2.0.0` igual a `VERSION`, `release.yml` verde; `v1.0.0` continua instalável.
 
 ## 9. Restrições
 
 - Um único mantenedor, sem prazo duro e sem orçamento.
 - Repositórios consumidores são locais, já são repositórios git e estão em uma única máquina Linux.
 - O clone local do pacote é pré-requisito para `diff` e `promote`.
-- O núcleo deve continuar curto e acionável: é lido por agentes, não por humanos em tempo de lazer.
+- Cada documento do núcleo deve ser curto e acionável; o núcleo cresce apenas quando há uma regra distinta, nunca por duplicação.
+- Não há verificação mecânica de conformidade das regras de projeto neste ciclo (D49); a garantia é instrução, revisão e CI do projeto.
 - O módulo Java é texto de instrução; o pacote não compila nem executa código Java.
 - Configuração em `~/.config/aii/config` (ou `XDG_CONFIG_HOME`), com `pack_path` e `roots`.
-- Módulo Java limitado a groupId `dev.georgejr`, Maven e Java 21.
+- Módulo Java limitado a groupId `dev.georgejr`, Maven, Java 21 e o contrato de `ComplexType`.
 - GitHub como host de git, CI e releases.
+- O pacote é isento de `LICENSE` e `docs/design` (E1).
+- Nenhuma migração automática de `docs/for_peoples` nos consumidores.
 
 ## 10. Decisões
 
@@ -209,6 +336,31 @@ Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xm
 | D40 | Módulo Java com três regras: groupId, Maven, Java 21 | Escopo explícito; módulo curto e acionável |
 | D41 | CLI apenas global, não vendorizado | Uma ferramenta, N cópias de dados |
 | D42 | Detecção de Java só por `pom.xml` | Consequência de "Maven sempre"; refina D20 |
+| D43 | Índice gerenciado é `core/README.md`; `README.md` da raiz é humano | Mantém links relativos resolvendo e o consumidor enxuto |
+| D44 | `v1.0.0` fica leve; de `v1.1.0` em diante, tag anotada e `git push origin vX.Y.Z` | Evita reescrever tag publicada e as armadilhas de `--follow-tags` |
+| D45 | `docs/` contém `design/DESIGN.md` e `human_guide/{en,pt-BR}` obrigatórios; `spec/` só após kickoff; sem outra subpasta sem pedido | Layout previsível sem obrigar projeto pequeno a fabricar spec |
+| D46 | `for_peoples` vira `human_guide` em regra, pacote, README e testes; sem alias e sem script | Um nome canônico evita deriva; migração no próximo toque |
+| D47 | `DESIGN.md` registra Figma primeiro e decisões depois, incluindo desvios de SOLID; append-only; `none` quando vazio | Um registro durável para tudo que é design |
+| D48 | `DESIGN.md` é arquivo único em inglês, fora da paridade | Duas cópias divergem; a paridade já protege o `human_guide` |
+| D49 | Sem verificação mecânica nova: sem comando e sem mudança no `check` | O CLI não valida conteúdo nem autoria de link; conformidade fica na instrução e no CI do projeto |
+| D50 | `core/design.md` para princípios; contrato concreto no módulo Java | Princípio é agnóstico de stack; interface e setter são idioma Java |
+| D51 | `ComplexType<T>` imutável, construção validada, sem setter, com testes de validação | Só construção validada mais imutabilidade garantem "válido e seguro" |
+| D52 | Nome `ComplexType<T>` | Descreve o problema e é reconhecível; `ValueObject` fica como equivalente |
+| D53 | Early return com dois níveis, sem `else` após saída | Legível e auditável em review |
+| D54 | Desvio de SOLID para o agente antes do código e registra em `DESIGN.md` | SOLID não é regra máxima; sem registro a exceção se perde |
+| D55 | DIP = depender de interface; DI = construtor; borda compõe; sem service locator | Definição do usuário; torna a regra testável sem rede |
+| D56 | Qualquer edição de teste existente exige confirmação prévia; novo teste não | Fecha o caminho de afrouxar o teste até passar |
+| D57 | Contrato tem lista fechada (HTTP, CLI, biblioteca, formato, schema, eventos, config/env) | Lista verificável; "tudo observável" não delimita |
+| D58 | Contrato exige diff, impacto, migração, sim explícito, registro na SPEC e `!`/`BREAKING CHANGE` | O consumidor precisa de registro que sobreviva à conversa |
+| D59 | `core/environment.md` com `.env` local, `.env.example` versionado, rotação e secrets de CI | O pacote já proíbe commitar `.env` mas não ensina a trabalhar com ele |
+| D60 | `ComplexType` no domínio; primitivo na borda, convertido na entrada | Protege invariantes sem cerimônia em DTO |
+| D61 | `AGPL-3.0-or-later`, aviso e metadata, sem cabeçalho por arquivo | Recomendação da FSF, sem churn em cada diff |
+| D62 | Titular George da Silva de Oliveira Júnior; ano de primeira publicação | Um titular único, registrado uma vez |
+| D63 | `core/LICENSE.md` é o texto canônico; cópia literal para `LICENSE` | Entrega determinística e offline, sem variação do texto legal |
+| D64 | E1: o pacote não tem `LICENSE` nem `docs/design`; isenção registrada em `core/README.md` | Ferramenta privada; o template legal não tem efeito dentro do próprio pacote |
+| D65 | Release `v2.0.0` com tag anotada | Renomear regra e tornar docs/licença obrigatórios é breaking pela D38 |
+| D66 | Quatro documentos novos + template; um dono por regra; `written-tests` e `commits` apontam para o dono | Evita contradição e permite atualizar uma regra sem caçar cópias |
+| D67 | `core/README.md` separa DOCUMENTS de TEMPLATES | O agente sabe o que interpretar e o que copiar |
 
 ## 11. Riscos
 
@@ -223,10 +375,23 @@ Nenhuma outra regra de stack entra no MVP. A detecção considera apenas `pom.xm
 | Ferramentas de desenvolvimento (`bats`, `shellcheck`, `shfmt`) ausentes na máquina | Baixo | Documentadas em `installation.md`; o consumidor não as recebe |
 | Release esquecido ou tag divergente de `VERSION` | Baixo | `release.yml` valida e falha; a tag é o único gatilho |
 | Módulo Java mínimo não cobrir o dia a dia | Médio | Adicionar regras conforme a necessidade real, em versão minor |
+| Renomeação de docs quebrar links em consumidores | Alto | Nota de migração na release, migração no próximo toque e `docs-check` no CI do projeto |
+| `DESIGN.md` virar cerimônia vazia | Médio | Decisões de software também entram; `none` explícito quando não há Figma; revisão no PR |
+| Regra de teste bloquear trabalho legítimo | Médio | Uma confirmação pode cobrir contrato e edições nomeadas; registro no commit |
+| Regra de contrato ignorada por pressa | Alto | Registro obrigatório na SPEC e `!` visível no histórico; revisão no merge |
+| Template legal copiado com ano ou titular errado | Médio | Linha única no template; revisão do `LICENSE` no primeiro install |
+| Núcleo crescer além do acionável | Médio | Um dono por regra, sem duplicação; revisão a cada release |
+| `.env.example` derivar das chaves reais | Médio | Regra de sincronia e revisão; verificação mecânica adiada (D49) |
+| Isenção E1 ser lida como violação por um agente | Baixo | Registro explícito em `core/README.md` |
 
 ## 12. Questões em aberto
 
-Nenhuma pendente. Todas as decisões de escopo e contrato estão fechadas; as premissas estão registradas em `Kickoff.md`.
+| Questão | Por que importa | Dono | Necessário até |
+| --- | --- | --- | --- |
+| Metadata de licença para stacks ainda não usados (Go, Rust, C#) | A regra só entra em vigor quando o primeiro projeto dessa stack existir | usuário | primeiro projeto da stack |
+| `human_guide` ganha página `license.md` por idioma ou mantém seção no README? | A regra aceita seção; a página é mais descobrível, porém cria mais um arquivo a manter em paridade | usuário | primeira aplicação real |
+| Ordem e prazo de migração dos repositórios existentes | Nenhum script migra `for_peoples`; cada repositório precisa de um toque | usuário | próximo toque em cada repositório |
+| Variante de tipo complexo para TypeScript e Go | `ComplexType<T>` é Java; branded types e structs resolvem o mesmo problema de outra forma | usuário | primeiro módulo não-Java |
 
 ## 13. Histórico de mudanças
 
@@ -240,3 +405,8 @@ Nenhuma pendente. Todas as decisões de escopo e contrato estão fechadas; as pr
 | 2026-11-28 | Host, escopo do módulo Java e distribuição do CLI | Rodada 5 |
 | 2026-11-28 | Aprovação do usuário; status alterado para aprovado | Fim do kickoff |
 | 2026-11-28 | Índice gerenciado movido para `core/README.md`; `README.md` fica humano | Evitar link de switcher quebrado no consumidor (D43) |
+| 2026-11-29 | Emenda D44 sobre tag leve `v1.0.0` e tags anotadas a partir de `v1.1.0` | Tag já publicada não deve ser reescrita |
+| 2026-11-30 | Ciclo v2: layout de `docs/`, `DESIGN.md`, padrões de projeto, licença, `.env`, testes e contratos | Novas regras pedidas pelo usuário |
+| 2026-11-30 | Status volta a "em aprovação" até o aceite do ciclo v2 | Ciclo novo exige aprovação explícita |
+| 2026-11-30 | Aprovação do usuário; status alterado para aprovado (v2.0.0) | Fim do kickoff do ciclo v2 |
+| 2026-11-30 | AC-21 corrigido: o módulo Java mantém as três regras de stack e adiciona `ComplexType` (AC-27) | Remover contradição entre AC-21 e AC-27 |
