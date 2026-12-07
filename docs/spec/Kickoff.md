@@ -493,3 +493,180 @@ O usuário aprovou o `SPEC.md` sem ajustes ("Aprovar como está"). Status marcad
 **Autorização:** o usuário aprovou explicitamente a alteração de `tests/java.bats` nesta data ("Atualizar o teste"). O commit deve registrar `Approved-by: George da Silva de Oliveira Júnior, 2026-11-30`.
 
 **Impacto:** um teste substituído em `tests/java.bats` e uma linha do AC-21. Nenhum código de produção.
+
+---
+
+# Ciclo v3 — Replay local da pipeline com `act`
+
+**Iniciado:** 2026-12-06
+**Status:** concluído
+**Pedido:** dar mais um passo no CI/CD. Hoje, mudar `.github/workflows` só se prova com push ao GitHub; usar `act` para reproduzir a pipeline localmente, tomando o Fit.me como referência, onde o resultado foi satisfatório.
+
+## Estado observado (fatos verificados no repositório)
+
+- **Pipeline do pacote:** `.github/workflows/ci.yml` tem três jobs independentes — `Lint` (instala `shellcheck` por `apt` e `shfmt` 3.14.1 por `curl` com sha256, roda `make lint`), `Test` (instala `bats` por `apt`, roda `make test`) e `Docs` (roda `make docs`). Sem artefatos, sem cache, sem `services:` e sem segredos.
+- **Release:** `release.yml` dispara em tag `v*`, valida a tag contra `VERSION` e publica com `gh release create` e `GITHUB_TOKEN` (job com `contents: write`).
+- **Makefile:** alvos `test`, `lint`, `docs`, `check-version`. O lint cobre `bin/aii tests/helpers.bash tests/*.sh`; um `scripts/ci-local.sh` novo não seria coberto sem ajuste.
+- **Núcleo:** nove documentos e um template. `core/ci-cd.md` já exige que a pipeline seja reproduzível localmente, mas não menciona `act` nem replay do workflow; a Definition of Done não pede replay.
+- **Conjunto gerenciado:** `core/*.md` planos e `languages/<lang>/INSTRUCTIONS.md`; script não é distribuído. Instalar um script gerenciado exigiria mudar `tag_managed_files` e `validate_lock_path` em `bin/aii` — contrato do CLI.
+- **Docs:** `docs/human_guide/{en,pt-BR}` com paridade verificada por `tests/docs-check.sh`; `core/documentation.md` fixa `docs/` em `design/`, `human_guide/` e `spec/` — não há lugar para um `docs/ci.md` avulso.
+- **Referência Fit.me:** `scripts/ci-local.sh` + `make ci-local`, `act -j Verify`, `catthehacker/ubuntu:act-latest` (2,32 GB), `--artifact-server-path`, volume nomeado do Gradle, `--pull=false`, `--container-options-policy allow`, limpeza de container/volumes no `trap`, `release.yml` fora do replay e procedimento em `docs/ci.md`. Evidência: act 0.2.99, Docker 29.10.1, execução verde em 4m15. O `core/ci-cd.md` instalado no Fit.me é idêntico ao do pacote: a prática ficou no projeto, não na regra.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. Script, Makefile, testes, workflows, `core/ci-cd.md`, páginas do human guide e `VERSION` são implementados por `lead`/`build` a partir da spec aprovada.
+
+---
+
+## Rodada 1 — Escopo e contrato do passo
+
+**Data:** 2026-12-06
+
+**Perguntas**
+1. Q: Escopo: só o pacote, pacote + regra no núcleo, ou pacote + regra + script distribuído?
+   A: Pacote + regra. Aceita a recomendação. O script varia por stack e distribuí-lo exigiria mudar o CLI e o lock.
+2. Q: Força da regra: obrigatória quando Docker e `act` existirem, recomendada, ou obrigatória sempre?
+   A: Obrigatória quando disponíveis, com relato da impossibilidade. Aceita.
+3. Q: Quais workflows entram no replay?
+   A: Só `ci.yml`, todos os jobs. `release.yml` publica e exige segredo; fica fora com motivo registrado. Aceita.
+4. Q: O script é distribuído aos consumidores?
+   A: Não. Só a regra e o padrão documentado; `scripts/ci-local.sh` do pacote é a referência. Aceita.
+5. Q: Onde fica o procedimento?
+   A: `docs/human_guide/{en,pt-BR}/ci.md`, com paridade e links nos READMEs. Sem `docs/ci.md` avulso. Aceita.
+6. Q: Qual versão este ciclo gera?
+   A: `v2.1.0`, minor, tag anotada e `VERSION` 2.1.0. Aceita.
+7. Q: Onde fica a implementação de referência?
+   A: `scripts/ci-local.sh` + `make ci-local`; o lint passa a cobrir `scripts/*.sh`. Aceita.
+8. Q: O que conta como "verificado localmente"?
+   A: `act` exit 0, todos os jobs do `ci.yml` verdes, mesmo arquivo, sem container/volume residual. `actionlint` segue opcional e fora do ciclo. Aceita.
+9. Q: Quais são os não-objetivos?
+   A: Podman/rootless, macOS/Windows, `act` no CI, `actionlint` no pipeline, mudança em `bin/aii`/conjunto gerenciado/lock, simulação de branch protection/cache/`services:`, distribuição do script. Aceita a lista inteira.
+10. Q: Como medir sucesso?
+    A: Change de workflow validado sem push, um comando, tempo medido e registrado na doc, sem orçamento rígido. Aceita.
+
+**Decisões**
+- D69: O ciclo entrega duas coisas: a regra de replay local em `core/ci-cd.md` (todo consumidor herda) e uma implementação de referência no próprio pacote (`scripts/ci-local.sh` + `make ci-local`). Sem template gerenciado e sem mudança em `bin/aii`. — motivo: normatiza uma prática já comprovada no Fit.me; o script depende da stack (SDK, cache, artefatos) e copiá-lo igual gera deriva; instalar arquivo gerenciado novo é mudança de contrato do CLI.
+- D70: A regra é obrigatória para todo change em `.github/workflows` quando Docker e `act` estiverem disponíveis; quando não estiverem, o agente nomeia o pré-requisito ausente e não afirma que o workflow foi verificado. Falha do replay nunca justifica enfraquecer o workflow. — motivo: mesma lógica do "rodar localmente o que adicionou à pipeline", sem transformar Docker em requisito universal nem abrir caminho para `|| true`.
+- D71: O replay local cobre apenas `ci.yml` e todos os seus jobs. `release.yml` (e qualquer workflow que publique, assine ou exija segredo) fica fora, com o motivo registrado no projeto. — motivo: replay sem token não prova a publicação; fatiar o workflow para testar uma parte violaria a regra de que CI chama scripts e não reimplementações.
+- D72: O script de replay não é distribuído. A regra e o padrão documentado no human guide são o que os consumidores recebem; `scripts/ci-local.sh` do pacote é a implementação de referência. — motivo: cada stack precisa de mounts, caches e artefatos diferentes; um script gerenciado engessa e vira mais um arquivo para manter.
+- D73: O procedimento vive em `docs/human_guide/{en,pt-BR}/ci.md`, com switcher, paridade `en`/`pt-BR` e links a partir do `README.md` raiz e dos dois READMEs do guia. Não há `docs/ci.md` avulso. — motivo: o guia é o lugar onde o humano aprende a cumprir a regra; a paridade já é verificada por `make docs` e o layout de `docs/` continua o da regra vigente.
+- D74: A release é `v2.1.0` (minor), com tag anotada (D44) e `VERSION` = 2.1.0. — motivo: regra nova é minor pela D38; nada é removido nem renomeado, então consumidores atualizam sem migração.
+- D75: A implementação de referência é `scripts/ci-local.sh` chamado por `make ci-local`; o alvo `lint` do `Makefile` passa a cobrir `scripts/*.sh`. — motivo: script permite pré-checagem, `trap` e mensagens claras, e continua coberto por `shellcheck`/`shfmt`; inline no Makefile escaparia do lint.
+- D76: "Verificado localmente" significa: `act` terminou com exit 0, todos os jobs do `ci.yml` verdes, no workflow do repositório (não em cópia), sem container nem volume `act-CI-*` residual. `actionlint` continua recomendado quando disponível, como validação estática complementar, e não entra no pipeline neste ciclo. — motivo: exit 0 sozinho não distingue job pulado de job verde; e `actionlint` é outra ferramenta, com outro ciclo de vida.
+- D77: Não-objetivos: Podman/rootless; macOS e Windows; rodar `act` dentro do CI; `actionlint` no pipeline; alterar `bin/aii`, o conjunto gerenciado ou o formato do lock; simular branch protection, required checks, cache do GitHub ou `services:`; distribuir o script de replay. — motivo: todos são portas adjacentes que diluem o ciclo; o GitHub continua sendo o gate autoritativo.
+- D78: O sucesso é medido por validar um change de workflow sem push, com um comando, registrando o tempo medido (primeira execução e execução quente) na documentação, sem orçamento rígido. — motivo: o custo que importa é o push, não o relógio; prazo duro falharia em máquina lenta e viraria pressão para mascarar.
+
+**Adiado**
+- Imagem, flags exatas, pré-checagem, limpeza, testes de stub e redação final da regra — Rodada 2.
+- Piso de versão do `act` e pin da imagem por digest — questões em aberto na SPEC.
+- Replay do `release.yml` — não-objetivo; reavaliar se um projeto com release assinado precisar.
+
+---
+
+## Rodada 2 — Implementação de referência
+
+**Data:** 2026-12-07
+
+**Perguntas**
+11. Q: Qual imagem do runner?
+    A: `catthehacker/ubuntu:act-latest`, sobrescrevível por `ACT_IMAGE`. Aceita.
+12. Q: Quais flags o script passa ao `act`?
+    A: `push -W .github/workflows/ci.yml -P ubuntu-latest=<imagem> --pull=false --container-architecture linux/amd64`; sem `-j`, artifact server, volumes ou `--container-options`. Aceita.
+13. Q: Piso de versão do `act`?
+    A: Não há; a doc registra a versão testada e a mensagem nomeia o pré-requisito. Aceita.
+14. Q: Como limpar?
+    A: `trap` em EXIT/INT/TERM remove containers e volumes `act-CI-*`, preserva `act-toolcache`. Aceita.
+15. Q: Como testar sem Docker?
+    A: `tests/ci-local.bats` novo, autocontido, com stubs de `act` e `docker`. Aceita.
+16. Q: O lint cobre o script novo?
+    A: Sim, `scripts/*.sh` entra em `shellcheck` e `shfmt`. Aceita.
+17. Q: Qual o conteúdo da página `ci.md`?
+    A: Estrutura do Fit.me adaptada, em `en` e `pt-BR`, com switcher e três links. Aceita.
+18. Q: Onde entra a regra e como ela aparece na DoD?
+    A: Seção `LOCAL REPLAY (ACT)` entre EFFICIENCY e AGENT RULES; referência no primeiro princípio geral; um item na DoD e um em WHAT NOT TO DO. Aceita.
+19. Q: Exit codes e mensagens do script?
+    A: Pré-requisito ausente sai 1 com `ci-local: ...`; execução do `act` propaga o código; a tabela da D25 continua só do `aii`. Aceita.
+20. Q: `make ci-local` aceita argumentos?
+    A: Não: todos os jobs, sem subset e sem timeout próprio; só `ACT_IMAGE` muda o comportamento. Aceita.
+
+**Decisões**
+- D79: A imagem padrão é `catthehacker/ubuntu:act-latest`, sobrescrevível por `ACT_IMAGE`. — motivo: é a imagem já validada no Fit.me, com `sudo`, `curl` e `git`; uma imagem mínima exigiria reconstruir o runner dentro do script, e a tag flutuante fica documentada com pin por digest em aberto.
+- D80: O script executa `act push -W .github/workflows/ci.yml -P ubuntu-latest=<imagem> --pull=false --container-architecture linux/amd64`, sem `-j`, sem artifact server, sem volumes e sem `--container-options`. — motivo: `-W` restringe ao `ci.yml` e mantém o `release.yml` fora; o workflow não tem artefato nem mount a reproduzir, então os recursos extras do Fit.me não têm o que fazer aqui.
+- D81: A pré-checagem exige `act` no `PATH`, `docker info` respondendo e a imagem presente (pull só quando ausente); não há piso de versão do `act`, e a mensagem de erro nomeia o pré-requisito e como instalá-lo. — motivo: falhar antes de qualquer job é mais útil que falhar no meio; parse de versão criaria falso negativo em distro que empacota diferente.
+- D82: Em `EXIT`, `INT` e `TERM`, o `trap` remove containers e volumes cujo nome começa com `act-CI-`, preservando `act-toolcache`. — motivo: falha não deve deixar container parado nem volume órfão; o cache de actions continua útil entre execuções.
+- D83: `tests/ci-local.bats` é arquivo novo e autocontido, com `act` e `docker` falsos no `PATH`, cobrindo: `act` ausente, `docker info` falhando, pull condicional, argumentos passados, propagação do exit code e chamadas de limpeza. Sem Docker, sem rede e sem editar teste existente. — motivo: prova a montagem e o comportamento de falha sem baixar 2,4 GB nem gastar minutos; nenhum teste existente precisa mudar (D56).
+- D84: O alvo `lint` passa a cobrir `scripts/*.sh` em `shellcheck` e `shfmt -d -i 2 -ci`. — motivo: script novo não pode entrar no repositório sem lint, e o CI já roda `make lint`.
+- D85: `docs/human_guide/{en,pt-BR}/ci.md` segue a estrutura do `docs/ci.md` do Fit.me adaptada: gate autoritativo vs espelho, quick start, tabela de dependências, instalação (só Linux), o que o script faz, por que cada flag, storage e limpeza, diferenças do runner hospedado, release fora do replay e evidência com data e tempo medido. Switcher e link nos três READMEs. — motivo: é o formato que você aprovou na prática, e a paridade é verificada por `make docs`.
+- D86: Em `core/ci-cd.md`, a regra vira a seção `## LOCAL REPLAY (ACT)` entre `EFFICIENCY AND RELIABILITY` e `AGENT RULES (NON-NEGOTIABLE)`; o primeiro bullet de `GENERAL PRINCIPLES` aponta para ela; a Definition of Done ganha "replay feito, ou pré-requisito ausente relatado" e WHAT NOT TO DO ganha "não afirmar workflow verificado sem replay quando era possível". — motivo: o princípio já existe solto; a seção dá o procedimento, e a DoD é o que o agente lê antes de encerrar a tarefa.
+- D87: Pré-requisito ausente termina com exit 1 e mensagem começando em `ci-local:`; quando o `act` roda, o exit code dele é propagado sem tradução. A tabela 0–5 da D25 continua valendo apenas para o `aii`. — motivo: traduzir código do `act` esconderia a causa da falha; o script não é contrato do CLI.
+- D88: `make ci-local` não aceita argumentos: sempre todos os jobs, sem filtro `-j`, sem subset e sem timeout próprio; a única variável que muda o comportamento é `ACT_IMAGE`. — motivo: menos caminhos de teste; o `timeout-minutes` do workflow já vale dentro do `act`.
+
+**Adiado**
+- Execução real do `make ci-local` e tempo medido — ficam para o build (AC-35 e AC-42).
+- Pin por digest e piso de versão do `act` — questões em aberto na SPEC.
+
+---
+
+## Rodada 2b — Dialeto e menções
+
+**Data:** 2026-12-07
+
+**Perguntas**
+21. Q: Qual dialeto para `scripts/ci-local.sh`: POSIX `sh` ou `bash`?
+    A: POSIX `sh`, `#!/bin/sh` com `set -eu`, sem arrays e sem `pipefail`. Aceita.
+22. Q: A descrição de `ci-cd.md` no índice do núcleo menciona replay local?
+    A: Sim. Aceita.
+23. Q: O README raiz lista Docker e `act` como dependências opcionais de desenvolvimento?
+    A: Sim, restritas ao `make ci-local`. Aceita.
+
+**Decisões**
+- D89: `scripts/ci-local.sh` é POSIX `sh` (`#!/bin/sh`, `set -eu`), sem arrays e sem `pipefail`; o `bash` do Fit.me é referência de comportamento, não de dialeto. — motivo: mantém a stack anunciada no README e não adiciona runtime; o script não precisa de nada exclusivo de bash.
+- D90: `core/README.md` descreve `ci-cd.md` incluindo o replay local com `act`. — motivo: o índice é o primeiro mapa do agente; uma seção nova fora da descrição fica invisível na prática.
+- D91: O `README.md` raiz lista Docker e `act` como dependências opcionais de desenvolvimento, usadas só por `make ci-local`. — motivo: a seção Stack hoje lista apenas `bats`, `shellcheck` e `shfmt` e ficaria incompleta para quem for rodar o replay.
+
+**Adiado**
+- Nenhum item da rodada.
+
+---
+
+## Encerramento das rodadas (v3)
+
+Todas as decisões de escopo, implementação e documentação estão fechadas (D69–D91). O que resta é a aprovação explícita do `SPEC.md` revisado.
+
+## Premissas do ciclo v3
+
+- `act` (0.2.99 no Fit.me) e o daemon Docker estão acessíveis nesta máquina. — validar com `act --version` e `docker info` no início do build.
+- `act push -W ci.yml` não aplica `on.push.branches`; se aplicar, o fallback é `--defaultbranch main`. — validar na primeira execução real (AC-35).
+- A imagem `catthehacker/ubuntu:act-latest` tem `sudo`, `curl`, `git` e define `$RUNNER_TEMP`; os passos `apt-get` e `curl` do workflow funcionam nela. — validar na primeira execução.
+- O `shfmt` 3.14.1 e o sha256 do workflow continuam válidos. — validar na primeira execução (rede disponível).
+- O `act` reaproveita actions no `act-toolcache`. — validar em duas execuções seguidas (AC-42).
+
+## Aprovação (v3)
+
+**Data:** 2026-12-07
+
+O usuário aprovou o `SPEC.md` sem ajustes ("Recomendação para todos" em resposta à Rodada 3). Status marcado como aprovado; kickoff do ciclo v3 encerrado. A execução começa em `lead`/`build`, a partir de `docs/spec/SPEC.md`.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo; `tests/ci-local.bats` é arquivo novo. Se o build precisar alterar um teste existente, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Novos: `scripts/ci-local.sh`, `tests/ci-local.bats`, `docs/human_guide/{en,pt-BR}/ci.md`.
+- Alterados: `core/ci-cd.md` (seção `LOCAL REPLAY (ACT)`, primeiro princípio geral, Definition of Done, WHAT NOT TO DO), `core/README.md` (descrição de `ci-cd.md`), `Makefile` (alvo `ci-local` e lint), `README.md` (Stack e Documentation), `docs/human_guide/{en,pt-BR}/README.md` (link), `VERSION` (2.1.0).
+- Evidência real: `make lint`, `make test`, `make docs` e `make ci-local` com os três jobs verdes; registrar versões e tempo medido em `ci.md` (AC-35, AC-42).
+- Release: tag anotada `v2.1.0` conforme D44; `release.yml` verde.
+- Proibido: alterar `bin/aii`, o conjunto gerenciado ou o lock; distribuir o script; rodar `act` no CI; editar teste existente sem autorização; pinar a imagem ou impor piso de versão do `act` neste ciclo.
+
+## Execução (build)
+
+**Data:** 2026-12-07
+
+- Ambiente: Arch Linux, x86_64, act 0.2.99, Docker 29.10.1, bats 1.14.0, shellcheck 0.11.0, shfmt 3.14.1.
+- `make lint`: verde, já cobrindo `scripts/*.sh`.
+- `make test`: 59/59 verdes, incluindo os 8 testes novos de `tests/ci-local.bats`; nenhum teste existente editado.
+- `make docs`: verde (paridade `en`/`pt-BR` e links relativos).
+- `make ci-local`: exit 0 em 27 s na primeira execução e 28 s na segunda, com `Lint`, `Test` e `Docs` verdes nas duas; nenhum container ou volume `act-CI-*` residual; `act-toolcache` preservado. Imagem `catthehacker/ubuntu:act-latest` com 2,32 GB em disco.
+- Premissas validadas: `act` e o daemon acessíveis; `act push` não exigiu `--defaultbranch`; os passos `apt-get`/`curl` rodaram na imagem; `shfmt` e o sha256 do workflow continuaram válidos.
+- Premissa ajustada: o `act-toolcache` é reaproveitado, mas o tempo não cai de forma mensurável, porque o workflow instala as próprias ferramentas em cada execução. Registrado em `ci.md`.
+- Observação: os logs trazem `sudo: unable to resolve host <hostname>` nos jobs `Lint` e `Test`, sem afetar o exit code.
+- Pendente de pedido explícito do usuário: tag anotada `v2.1.0`, `release.yml` e instalação por versão (AC-43).

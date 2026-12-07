@@ -1,8 +1,8 @@
 # AI Instructions — Especificação
 
-**Status:** aprovado (ciclo v2)
-**Versão especificada:** 2.0.0
-**Última atualização:** 2026-11-30
+**Status:** aprovado (ciclo v3)
+**Versão especificada:** 2.1.0
+**Última atualização:** 2026-12-07
 
 ## 1. Problema
 
@@ -11,6 +11,8 @@ Instruções para agentes de código são copiadas manualmente de projeto para p
 Hoje este diretório é um conjunto de documentos Markdown sem versionamento, sem instalação e sem verificação de divergência.
 
 Além da distribuição, os projetos não compartilham um padrão mínimo de documentação, licença e disciplina de mudança. Cada repositório decide sozinho onde fica a documentação de design, qual licença usar, como tratar `.env` e se pode alterar um teste para a suíte passar. O agente redescobre o padrão a cada projeto e, quando erra, o erro é caro: teste afrouxado, contrato quebrado sem aviso, licença ausente.
+
+Por fim, a única forma de verificar uma mudança no pipeline é enviá-la ao GitHub. Um YAML inválido, um step renomeado ou um `apt-get install` que falha só aparecem depois do push, no log do runner, e cada iteração custa um commit no histórico. O `act` já resolve isso no Fit.me — o workflow real é reproduzido em container antes do push —, mas o pacote não publica a prática, não tem uma implementação de referência para si mesmo e o Fit.me ficou com a prática no projeto, não na regra.
 
 ## 2. Usuários e casos de uso
 
@@ -30,6 +32,11 @@ Casos de uso das regras de projeto (v2):
 - Saber, sem perguntar, qual licença o projeto usa e onde ela está.
 - Recusar uma alteração de teste ou de contrato sem confirmação explícita do programador.
 
+Casos de uso do CI/CD (v3):
+- Validar uma mudança em `.github/workflows` sem push, executando o mesmo arquivo de workflow em container.
+- Saber qual comando usar, o que ele exige e o que ele não reproduz (cache, branch protection, release).
+- Distinguir falha real do pipeline de limitação do ambiente local.
+
 ## 3. Objetivos
 
 - Instalar e atualizar com um comando, sem edição manual.
@@ -40,6 +47,9 @@ Casos de uso das regras de projeto (v2):
 - Tornar previsível o layout de documentação, o log de design e a licença de todo projeto.
 - Dar a cada regra um único documento dono, sem repetição entre documentos.
 - Impedir, por instrução explícita, alteração de teste ou de contrato sem confirmação.
+- Permitir validar um change de workflow sem push, com um comando e o mesmo arquivo que o GitHub executa.
+- Publicar a prática no núcleo, para todo consumidor herdar a regra e o critério de pronto.
+- Deixar explícito o que o replay local não prova, para não confundir espelho com gate.
 
 ## 4. Não-objetivos
 
@@ -53,6 +63,13 @@ Casos de uso das regras de projeto (v2):
 - Não mantém registro global de repositórios instalados.
 - Não valida o conteúdo de `DESIGN.md`, a autoria de um link do Figma ou a conformidade das regras por ferramenta.
 - Não decide questões jurídicas nem substitui aconselhamento legal sobre licença.
+- Não substitui o GitHub Actions como gate autoritativo: branch protection, required checks, cache do GitHub e `services:` não são reproduzidos.
+- Não cobre Podman ou Docker rootless, macOS ou Windows.
+- Não roda `act` dentro do CI nem faz do replay um job do pipeline.
+- Não adiciona `actionlint` ao pipeline neste ciclo; ele continua opcional, quando disponível.
+- Não altera `bin/aii`, o conjunto gerenciado nem o formato do lock.
+- Não distribui o script de replay aos consumidores: a regra e o padrão documentado são o que viaja.
+- Não reproduz workflows de release ou deploy que publiquem, assinem ou exijam segredo.
 
 ## 5. Escopo
 
@@ -135,14 +152,51 @@ Conteúdo mínimo de `core/environment.md`:
 - CI usa secrets do provedor; testes usam fixtures, nunca credenciais reais.
 - Ordem de carregamento e exemplo por stack (Java/Spring, Node, Python).
 
+### v2.1.0 — Replay local da pipeline com `act`
+
+Uma regra nova no núcleo e uma implementação de referência no próprio pacote. Nenhuma mudança em `bin/aii`.
+
+| Arquivo | Papel |
+| --- | --- |
+| `core/ci-cd.md` | Nova seção `LOCAL REPLAY (ACT)`, um item na Definition of Done (CI/CD) e um em WHAT NOT TO DO; o primeiro princípio geral passa a apontar para a seção. |
+| `scripts/ci-local.sh` | Implementação de referência: pré-checagem, replay do `ci.yml` com `act`, limpeza no `trap`. |
+| `Makefile` | `ci-local` chama o script; `lint` passa a cobrir `scripts/*.sh` em `shellcheck` e `shfmt`. |
+| `tests/ci-local.bats` | Autocontido, com `act` e `docker` falsos no `PATH`: pré-requisitos, argv exato, propagação de exit e limpeza. Não usa Docker nem rede. |
+| `docs/human_guide/{en,pt-BR}/ci.md` | Procedimento, dependências, flags, storage, diferenças do runner hospedado e evidência. |
+| `core/README.md` | Descrição de `ci-cd.md` passa a mencionar o replay local com `act`. |
+| `README.md` e `docs/human_guide/{en,pt-BR}/README.md` | Link para a página nova; a seção Stack do README raiz lista Docker e `act` como dependências opcionais de `make ci-local`. |
+| `VERSION` + tag anotada `v2.1.0` | Release minor. |
+
+Conteúdo mínimo da seção `LOCAL REPLAY (ACT)` em `core/ci-cd.md`:
+- Todo change em `.github/workflows` é reproduzido localmente com `act` antes do push, quando Docker e `act` estão disponíveis.
+- O replay usa o workflow do repositório, nunca uma cópia editada, e roda todos os jobs do `ci.yml`.
+- Um único comando documentado (`make ci-local` como padrão) faz pré-checagem, replay e limpeza; a saída do `act` é a saída do comando.
+- Quando o replay não for possível, o agente nomeia o pré-requisito ausente e não afirma que o workflow foi verificado.
+- Workflows de release e deploy ficam fora, com o motivo registrado no projeto (publicam, assinam ou exigem segredo).
+- O replay local não substitui o GitHub Actions: branch protection, cache do GitHub e `services:` não são reproduzidos.
+- `actionlint` continua recomendado quando disponível, como validação estática complementar.
+- As limitações e o tempo medido ficam documentados no projeto.
+
+Comportamento de `scripts/ci-local.sh`:
+O script é POSIX `sh` (`#!/bin/sh`, `set -eu`), sem arrays e sem `pipefail`; o `bash` do Fit.me é referência de comportamento, não de dialeto.
+1. Falha com exit 1 e mensagem `ci-local: ...` quando `act` não está no `PATH`, quando `docker info` falha ou quando a imagem não pode ser obtida.
+2. Puxa a imagem uma única vez quando ela está ausente; não puxa quando já existe.
+3. Executa `act push -W .github/workflows/ci.yml -P ubuntu-latest="${ACT_IMAGE}" --pull=false --container-architecture linux/amd64`, sem `-j`, sem artifact server, sem volumes e sem `--container-options`; `ACT_IMAGE` tem padrão `catthehacker/ubuntu:act-latest`.
+4. Propaga o exit code do `act` sem tradução.
+5. Em `EXIT`, `INT` e `TERM`, remove containers e volumes cujo nome começa com `act-CI-`, preservando `act-toolcache`.
+6. Não aceita argumentos: `make ci-local` sempre roda todos os jobs, sem subset e sem timeout próprio.
+
+Regra de teste deste ciclo: `tests/ci-local.bats` é arquivo novo e autocontido; nenhum teste existente é editado. Se a implementação precisar tocar um teste existente, o `build` para e pede autorização (D56).
+
 ### Estrutura do repositório
 
 ```text
 /
 ├── README.md              # índice para humanos
-├── VERSION                # 2.0.0
+├── VERSION                # 2.1.0
 ├── AGENTS.md              # descoberta do próprio pacote
 ├── bin/aii                # CLI em shell POSIX
+├── scripts/ci-local.sh    # replay local do ci.yml com act
 ├── core/
 │   ├── README.md
 │   ├── commits-and-branches.md
@@ -159,7 +213,7 @@ Conteúdo mínimo de `core/environment.md`:
 ├── docs/
 │   ├── human_guide/{en,pt-BR}/
 │   └── spec/
-└── tests/                 # testes de shell
+└── tests/                 # testes de shell; ci-local.bats usa stubs, sem Docker
 ```
 
 ### Isenção E1 — o pacote
@@ -184,6 +238,8 @@ A detecção continua considerando apenas `pom.xml`.
 - Módulos para outras linguagens, com a variante de tipo complexo de cada uma.
 - Verificação mecânica opcional (comando `doctor`) se a conformidade derivar na prática.
 - Página de licença própria no `human_guide`, se a seção no README se mostrar insuficiente.
+- Replay local do `release.yml` limitado à validação de tag, se um projeto com release assinado precisar.
+- Piso mínimo de versão do `act` e pin da imagem por digest, se a deriva do runner aparecer na prática.
 
 ## 6. Requisitos funcionais
 
@@ -213,6 +269,19 @@ A detecção continua considerando apenas `pom.xml`.
 | R22 | Definir o fluxo de `.env` e `.env.example` em `core/environment.md` | must |
 | R23 | Indexar os novos documentos e o template em `core/README.md`, separando regras de artefato | must |
 | R24 | Renomear `docs/for_peoples` para `docs/human_guide` em regra, pacote, README e testes | must |
+| R25 | Reproduzir `ci.yml` localmente com um comando (`make ci-local`) quando Docker e `act` estiverem disponíveis | must |
+| R26 | Verificar `act`, o daemon Docker e a imagem antes de rodar; baixar a imagem só quando ausente | must |
+| R27 | Executar todos os jobs do `ci.yml` no arquivo do repositório, nunca em cópia | must |
+| R28 | Remover containers e volumes `act-CI-*` ao final, preservando o `act-toolcache` | must |
+| R29 | Propagar a saída do `act` e falhar nomeando o pré-requisito ausente | must |
+| R30 | Publicar a regra de replay local em `core/ci-cd.md`, com Definition of Done e proibição | must |
+| R31 | Documentar o procedimento em `docs/human_guide/{en,pt-BR}/ci.md`, com paridade e links | must |
+| R32 | Cobrir o script novo com `shellcheck`/`shfmt` e testes de stub sem Docker nem rede | must |
+| R33 | Aceitar `ACT_IMAGE` para trocar a imagem, com padrão `catthehacker/ubuntu:act-latest` | must |
+| R34 | Sair com 1 em pré-requisito ausente e propagar o código do `act` | must |
+| R35 | Não aceitar filtro de job, subset ou timeout próprio em `make ci-local` | must |
+| R36 | Manter o script em POSIX `sh` (`#!/bin/sh`, `set -eu`), sem arrays nem `pipefail` | must |
+| R37 | Atualizar o índice de `core/README.md` e a seção Stack do `README.md` raiz para refletir a regra e as dependências | must |
 
 ## 7. Requisitos não-funcionais
 
@@ -238,6 +307,12 @@ A detecção continua considerando apenas `pom.xml`.
 - Confirmações exigidas por `change-control.md` ficam registradas em artefato durável, nunca só na conversa.
 - O pacote é isento de `LICENSE` e `docs/design` (E1); nenhuma regra pode sinalizar essa isenção como violação.
 - Cada regra tem um único documento dono; documentos que a citam apenas apontam para o dono.
+- `make ci-local` exige Docker Engine e `act`; a ausência é erro explícito, nunca degradação silenciosa.
+- O replay não usa segredos: nenhum job do `ci.yml` lê `secrets.*` e o `GITHUB_TOKEN` do `act` é fictício.
+- O disco extra é a imagem do runner (~2,4 GB) e o `act-toolcache`; não há volume de build dedicado neste pacote.
+- A primeira execução baixa a imagem e as actions do workflow; execuções seguintes não dependem de rede se o cache do `act` estiver presente.
+- `make ci-local` não roda no CI e não bloqueia a release; o GitHub Actions continua sendo o gate autoritativo.
+- O pacote continua Linux-only; o replay herda a restrição e não documenta macOS ou Windows.
 
 ## 8. Critérios de aceitação
 
@@ -275,6 +350,20 @@ A detecção continua considerando apenas `pom.xml`.
 - [ ] AC-32: `core/environment.md` exige `.env` ignorado, `.env.example` versionado e sincronizado, proibição de imprimir valores, rotação de segredo exposto e secrets de CI.
 - [ ] AC-33: `core/README.md` registra a isenção E1 e o pacote permanece sem `LICENSE` e sem `docs/design/`.
 - [ ] AC-34: `VERSION` = `2.0.0`, tag anotada `v2.0.0` igual a `VERSION`, `release.yml` verde; `v1.0.0` continua instalável.
+- [x] AC-35: em máquina com Docker e `act`, `make ci-local` reproduz `ci.yml` e termina com exit 0, com os jobs `Lint`, `Test` e `Docs` verdes, sem container nem volume `act-CI-*` residual. — verificado em 2026-12-07: exit 0, 27 s, três jobs verdes, filtros `act-CI-*` vazios.
+- [x] AC-36: sem `act` no `PATH` ou com o daemon Docker inacessível, `make ci-local` sai 1 com mensagem que nomeia o pré-requisito, sem chamar o `act`. — coberto por `tests/ci-local.bats`.
+- [x] AC-37: o script passa ao `act` o evento `push`, `-W .github/workflows/ci.yml`, `-P ubuntu-latest=<imagem>`, `--pull=false` e `--container-architecture linux/amd64`, sem `-j`, e o teste de stub verifica esses argumentos. — coberto por `tests/ci-local.bats` e confirmado no log da execução real.
+- [x] AC-38: `tests/ci-local.bats` passa sem Docker e sem rede, e nenhum teste existente foi editado. — 8/8 verdes; 59 testes na suíte completa; nenhum teste existente alterado.
+- [x] AC-39: `make lint` cobre `scripts/ci-local.sh` com `shellcheck` e `shfmt -d -i 2 -ci`, e fica verde. — `make lint` verde.
+- [x] AC-40: `core/ci-cd.md` contém a seção `LOCAL REPLAY (ACT)` com os oito pontos, um item novo na Definition of Done e um em WHAT NOT TO DO; `core/README.md` continua listando o documento. — conferido no arquivo.
+- [x] AC-41: `docs/human_guide/{en,pt-BR}/ci.md` existem com paridade e switcher, os três READMEs linkam para elas e `make docs` fica verde. — `make docs` verde.
+- [x] AC-42: a página `ci.md` registra o que o replay não cobre (branch protection, cache do GitHub, `services:`, release/deploy) e o tempo medido da primeira execução e de uma execução quente. — 27 s na primeira e 28 s na segunda, registrados nas duas páginas.
+- [ ] AC-43: `VERSION` = `2.1.0`, tag anotada `v2.1.0` igual a `VERSION`, `release.yml` verde, e `aii install` de `v2.1.0` instala o `core/ci-cd.md` novo com hash no lock. — `VERSION` já é `2.1.0`; tag, `release.yml` e instalação por versão dependem de pedido explícito e continuam pendentes.
+- [x] AC-44: com `ACT_IMAGE` definido, o script usa esse valor em `-P ubuntu-latest=` e na verificação e no pull da imagem. — coberto por `tests/ci-local.bats`.
+- [x] AC-45: quando o `act` termina com código 7, `make ci-local` termina com 7, sem tradução. — coberto por `tests/ci-local.bats`.
+- [x] AC-46: com a imagem presente, nenhum `docker pull` é chamado; ausente, exatamente um é chamado. — coberto por `tests/ci-local.bats`; na execução real a imagem já existia e não houve pull.
+- [x] AC-47: `scripts/ci-local.sh` começa com `#!/bin/sh`, usa `set -eu`, não contém `pipefail` nem arrays, e passa em `shellcheck` e `shfmt`. — `make lint` verde.
+- [x] AC-48: `core/README.md` menciona o replay local com `act` na descrição de `ci-cd.md`, e o `README.md` raiz lista Docker e `act` como dependências opcionais de `make ci-local`. — conferido nos dois arquivos.
 
 ## 9. Restrições
 
@@ -289,6 +378,10 @@ A detecção continua considerando apenas `pom.xml`.
 - GitHub como host de git, CI e releases.
 - O pacote é isento de `LICENSE` e `docs/design` (E1).
 - Nenhuma migração automática de `docs/for_peoples` nos consumidores.
+- Docker Engine e `act` são dependências de desenvolvimento do pacote; a regra publicada só vale quando ambos existirem na máquina.
+- Nenhum job do `ci.yml` usa segredo, artefato, cache ou serviço; o replay é simples por construção.
+- A imagem do runner é externa e pode derivar do `ubuntu-latest` do GitHub; o GitHub continua autoritativo.
+- `docs/human_guide/{en,pt-BR}` continua sem arquivo novo fora de `ci.md` neste ciclo.
 
 ## 10. Decisões
 
@@ -361,6 +454,29 @@ A detecção continua considerando apenas `pom.xml`.
 | D65 | Release `v2.0.0` com tag anotada | Renomear regra e tornar docs/licença obrigatórios é breaking pela D38 |
 | D66 | Quatro documentos novos + template; um dono por regra; `written-tests` e `commits` apontam para o dono | Evita contradição e permite atualizar uma regra sem caçar cópias |
 | D67 | `core/README.md` separa DOCUMENTS de TEMPLATES | O agente sabe o que interpretar e o que copiar |
+| D69 | Ciclo entrega regra em `core/ci-cd.md` + implementação de referência no pacote; sem template distribuído nem mudança no CLI | Normatiza prática comprovada; script varia por stack; arquivo gerenciado novo é contrato caro |
+| D70 | Replay obrigatório para change de workflow quando Docker e `act` existirem; impossibilidade é relatada | Garante a verificação sem exigir Docker de toda máquina nem abrir caminho para mascarar |
+| D71 | Replay cobre só `ci.yml` (todos os jobs); release/deploy ficam fora com motivo | Replay sem token não prova publicação; fatiar workflow violaria a regra |
+| D72 | Script não é distribuído; o human guide documenta o padrão | Cada stack precisa de mounts e caches próprios; script gerenciado engessa |
+| D73 | Procedimento em `docs/human_guide/{en,pt-BR}/ci.md`; sem `docs/ci.md` avulso | O guia é o lugar do humano; paridade já é verificada e o layout de `docs/` não muda |
+| D74 | `v2.1.0` minor com tag anotada e `VERSION` | Regra nova é minor (D38); nada removido ou renomeado |
+| D75 | `scripts/ci-local.sh` + `make ci-local`; lint cobre `scripts/*.sh` | Pré-checagem e `trap` ficam legíveis e cobertos por lint |
+| D76 | Verificado = exit 0, todos os jobs verdes, mesmo arquivo, sem resíduo; `actionlint` fora do ciclo | Exit 0 sozinho não distingue job pulado de verde |
+| D77 | Não-objetivos: Podman, macOS/Windows, `act` no CI, `actionlint` no pipeline, CLI/lock, branch protection/cache/`services:`, script distribuído | Portas adjacentes que diluem o ciclo |
+| D78 | Sucesso = change validado sem push, um comando, tempo medido registrado, sem orçamento rígido | O custo é o push; prazo duro gera pressão para mascarar |
+| D79 | Imagem padrão `catthehacker/ubuntu:act-latest`, sobrescrevível por `ACT_IMAGE` | Imagem já validada, com `sudo`, `curl` e `git`; imagem mínima exigiria reconstruir o runner |
+| D80 | `act push -W .github/workflows/ci.yml -P ubuntu-latest=<imagem> --pull=false --container-architecture linux/amd64`, sem `-j`, artifact server, volumes ou `--container-options` | `-W` mantém o `release.yml` fora; o workflow não tem artefato nem mount a reproduzir |
+| D81 | Pré-checagem exige `act`, `docker info` e imagem; pull só quando ausente; sem piso de versão | Erro claro antes de qualquer job; parse de versão criaria falso negativo |
+| D82 | `trap` remove containers e volumes `act-CI-*`, preservando `act-toolcache` | Falha não deixa resíduo e o cache de actions continua útil |
+| D83 | `tests/ci-local.bats` novo e autocontido, com stubs de `act`/`docker` | Prova pré-requisito, argv, exit e limpeza sem 2,4 GB nem minutos |
+| D84 | `make lint` cobre `scripts/*.sh` | Script novo não pode entrar sem `shellcheck`/`shfmt` |
+| D85 | Página `ci.md` em `en`/`pt-BR` com a estrutura do Fit.me adaptada, switcher e três links | Procedimento onde o humano procura; paridade verificada por `make docs` |
+| D86 | Regra em seção própria entre EFFICIENCY e AGENT RULES, com um item na DoD e um em WHAT NOT TO DO | O procedimento fica junto dos agentes e a DoD é lida antes de encerrar |
+| D87 | Pré-requisito ausente sai 1 com `ci-local: ...`; exit do `act` é propagado | Traduzir código do `act` esconderia a causa; D25 é do `aii` |
+| D88 | `make ci-local` sem argumentos: todos os jobs, sem subset e sem timeout próprio; só `ACT_IMAGE` varia | Menos caminhos de teste; o `timeout-minutes` do workflow vale dentro do `act` |
+| D89 | Script em POSIX `sh`, sem arrays e sem `pipefail` | Mantém a stack anunciada; o script não precisa de nada exclusivo de bash |
+| D90 | Descrição de `ci-cd.md` no índice do núcleo menciona replay local | Seção nova fora do índice fica invisível para quem começa por ele |
+| D91 | README raiz lista Docker e `act` como dependências opcionais de `make ci-local` | A seção Stack ficaria incompleta para quem for rodar o replay |
 
 ## 11. Riscos
 
@@ -383,6 +499,13 @@ A detecção continua considerando apenas `pom.xml`.
 | Núcleo crescer além do acionável | Médio | Um dono por regra, sem duplicação; revisão a cada release |
 | `.env.example` derivar das chaves reais | Médio | Regra de sincronia e revisão; verificação mecânica adiada (D49) |
 | Isenção E1 ser lida como violação por um agente | Baixo | Registro explícito em `core/README.md` |
+| Imagem `act-latest` flutuar e divergir do `ubuntu-latest` | Médio | `ACT_IMAGE` configurável, divergência documentada, pin por digest como questão em aberto |
+| Replay dar verde e o GitHub falhar (ou o contrário) | Médio | GitHub continua autoritativo; limitações documentadas; não é gate |
+| Consumo de disco (~2,4 GB) e primeira execução lenta | Baixo | Storage e limpeza documentados; cache do `act` preservado |
+| Falha do `act` ser confundida com falha do CI e levar a "consertar" o que não quebrou | Médio | Mensagens separam pré-requisito de falha de job; diferenças documentadas |
+| Script de referência crescer e virar projeto paralelo | Médio | Escopo mínimo (sem mounts, artefatos, volumes) e script não distribuído |
+| Regra ser lida como obrigatória em máquina sem Docker | Baixo | Texto condicional e relato da impossibilidade |
+| Stub aprovar um argv que o `act` real rejeita | Baixo | AC-35 exige uma execução real registrada; o stub cobre só a montagem |
 
 ## 12. Questões em aberto
 
@@ -392,6 +515,9 @@ A detecção continua considerando apenas `pom.xml`.
 | `human_guide` ganha página `license.md` por idioma ou mantém seção no README? | A regra aceita seção; a página é mais descobrível, porém cria mais um arquivo a manter em paridade | usuário | primeira aplicação real |
 | Ordem e prazo de migração dos repositórios existentes | Nenhum script migra `for_peoples`; cada repositório precisa de um toque | usuário | próximo toque em cada repositório |
 | Variante de tipo complexo para TypeScript e Go | `ComplexType<T>` é Java; branded types e structs resolvem o mesmo problema de outra forma | usuário | primeiro módulo não-Java |
+| Pinar a imagem por digest no `ACT_IMAGE` padrão? | Reproduzir exige pin, mas o digest envelhece e precisa de manutenção | usuário | próxima revisão do pipeline |
+| Piso mínimo de versão do `act` (0.2.99 é a testada)? | Flags e comportamento mudam entre versões | usuário | primeiro consumidor que adotar a regra |
+| Replay do `release.yml` limitado à validação de tag? | Pode ajudar em projeto com release assinado; ficou fora por publicar | usuário | primeiro projeto com release complexo |
 
 ## 13. Histórico de mudanças
 
@@ -410,3 +536,8 @@ A detecção continua considerando apenas `pom.xml`.
 | 2026-11-30 | Status volta a "em aprovação" até o aceite do ciclo v2 | Ciclo novo exige aprovação explícita |
 | 2026-11-30 | Aprovação do usuário; status alterado para aprovado (v2.0.0) | Fim do kickoff do ciclo v2 |
 | 2026-11-30 | AC-21 corrigido: o módulo Java mantém as três regras de stack e adiciona `ComplexType` (AC-27) | Remover contradição entre AC-21 e AC-27 |
+| 2026-12-06 | Ciclo v3: replay local da pipeline com `act`, regra em `core/ci-cd.md`, script de referência, testes e página do human guide | Pedido do usuário; prática comprovada no Fit.me |
+| 2026-12-06 | Status volta a "em aprovação" até o aceite do ciclo v3 | Ciclo novo exige aprovação explícita |
+| 2026-12-07 | Rodada 2: imagem, flags, pré-checagem, limpeza, testes de stub, lint, documentação e exit codes | Detalhes de implementação acordados |
+| 2026-12-07 | Rodada 2b: dialeto POSIX `sh`, descrição no índice do núcleo e Stack do README | Convenções que faltavam explicitar |
+| 2026-12-07 | Aprovação do usuário; status alterado para aprovado (v2.1.0) | Fim do kickoff do ciclo v3 |
