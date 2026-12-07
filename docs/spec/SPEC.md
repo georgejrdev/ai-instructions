@@ -1,6 +1,6 @@
 # AI Instructions — Especificação
 
-**Status:** aprovado (ciclo v3)
+**Status:** aprovado (ciclo v4)
 **Versão especificada:** 2.1.0
 **Última atualização:** 2026-12-07
 
@@ -70,6 +70,14 @@ Casos de uso do CI/CD (v3):
 - Não altera `bin/aii`, o conjunto gerenciado nem o formato do lock.
 - Não distribui o script de replay aos consumidores: a regra e o padrão documentado são o que viaja.
 - Não reproduz workflows de release ou deploy que publiquem, assinem ou exijam segredo.
+- Não gera nem reescreve o `README.md` do consumidor por comando: o modelo é instrução, não scaffold.
+- Não instala arquivo de template de README no conjunto gerenciado.
+- Não valida badges, imagens nem o conteúdo do README por ferramenta.
+- Não migra nem reescreve READMEs existentes em massa.
+- Não cria README localizado na raiz (`README.pt-BR.md`).
+- Não move `docs/human_guide/assets/` para `images/`.
+- Não cria página `contributing.md` no human guide.
+- Não muda a versão para 2.2.0: a regra entra na 2.1.0, ainda sem tag.
 
 ## 5. Escopo
 
@@ -188,6 +196,113 @@ O script é POSIX `sh` (`#!/bin/sh`, `set -eu`), sem arrays e sem `pipefail`; o 
 
 Regra de teste deste ciclo: `tests/ci-local.bats` é arquivo novo e autocontido; nenhum teste existente é editado. Se a implementação precisar tocar um teste existente, o `build` para e pede autorização (D56).
 
+### v2.1.0 — Modelo padrão do README raiz (ciclo v4)
+
+Hoje não há regra para o `README.md` principal nem para a sua versão em `pt-BR`. Este ciclo define o modelo que todo projeto consumidor segue. Nenhuma mudança em `bin/aii`, nenhum arquivo gerenciado novo e nenhum teste editado.
+
+| Arquivo | Papel |
+| --- | --- |
+| `core/documentation.md` | Seção `ROOT README` ganha o modelo: ordem das seções, regra de badges, preview, `Contributing`, `Documentation`, `License` e o esqueleto copiável em inglês. |
+| `core/README.md` | Descrição de `documentation.md` menciona o modelo do README raiz. |
+| `README.md` | Conformidade com o modelo, exceto badges e seção `License` (isenção E1). |
+| `docs/human_guide/{en,pt-BR}/README.md` | Conformidade com o modelo no idioma de cada lado, com paridade. |
+| `docs/spec/SPEC.md`, `docs/spec/Kickoff.md` | Este ciclo. |
+
+O modelo é a instrução; o `pt-BR/README.md` do guia continua sendo a reprodução traduzida do README raiz. O `aii` nunca escreve na raiz do consumidor.
+
+Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente de pedido explícito (D111).
+
+Ordem canônica das seções do README raiz (D95):
+
+| # | Seção | Obrigatória |
+| --- | --- | --- |
+| 1 | switcher de idioma, linha 1 | sim |
+| 2 | `# <Projeto>`, linha 3 | sim |
+| 3 | badges do GitHub | só com remote público |
+| 4 | tagline em blockquote, 2–3 linhas | sim |
+| 5 | preview em `<img>` | opcional |
+| 6 | `## Installation` | sim |
+| 7 | `## Stack` | sim |
+| 8 | `## Contributing` + `### Prerequisites` + `### Project rules` | sim |
+| 9 | `## Documentation` | sim |
+| 10 | `## License` | sim, exceto E1 no próprio pacote |
+
+Regras de conteúdo:
+- **Stack** lista linguagem/runtime, build e serviços, um bullet curto por item; nunca duplica a seção do guia.
+- **Installation** fala com quem usa o projeto: pré-requisitos de runtime, link para a release mais recente quando existir e o comando mais curto; o tutorial fica em `docs/human_guide/<lang>/installation.md`, linkado no fim da seção.
+- **Contributing** tem pré-requisitos do contribuidor (versões de linguagem/dependência, sistemas operacionais suportados, guia a ler) e normas do projeto resumidas em três bullets — testes, documentação bilíngue e CI/CD — mais o link para `.ai-instructions/core/README.md`. Não há `contributing.md` no guia neste ciclo.
+- **Documentation** lista o guia no idioma do próprio arquivo, com links relativos.
+- **License** usa a frase de `core/licensing.md` e o link `LICENSE`; `LICENSE.md` e `{nome_da_licença}` são proibidos.
+- **Preview** usa o caminho fixo `docs/human_guide/assets/preview.png`; a linha é omitida quando não há imagem. A imagem vive uma vez, em `assets/`, e é referenciada pelos dois idiomas.
+- **Badges** usam `style=for-the-badge` e exatamente: repo size, language count, open issues, open pull requests e license. `<owner>/<repo>` é preenchido a partir do remote `origin` somente quando o host é `github.com`, mantendo dois segmentos que casam com `^[A-Za-z0-9_.-]+$` e descartando esquema, host, porta, userinfo e sufixo `.git`; a URL do remote nunca é copiada literalmente (userinfo pode ser credencial). Sem remote público ou fora desse formato, a linha inteira é omitida. Aspas no alt text são escapadas.
+- O comentário HTML de instrução do esqueleto é removido no README final.
+- Tabela de equivalência de títulos (D94):
+
+  | Inglês | `pt-BR` |
+  | --- | --- |
+  | Installation | Instalação |
+  | Stack | Stack |
+  | Contributing | Contribuindo |
+  | Prerequisites | Pré-requisitos |
+  | Project rules | Normas do projeto |
+  | Documentation | Documentação |
+  | License | Licença |
+
+- Esqueleto copiável, a ser colocado em `core/documentation.md` dentro de bloco cercado (o `docs-check` ignora blocos cercados):
+
+  ```markdown
+  English | [Português](docs/human_guide/pt-BR/README.md)
+
+  # <Project name>
+
+  <!-- Replace <owner>/<repo>. Remove this comment and the badge row when the repository is not public. -->
+
+  ![GitHub repo size](https://img.shields.io/github/repo-size/<owner>/<repo>?style=for-the-badge)
+  ![GitHub language count](https://img.shields.io/github/languages/count/<owner>/<repo>?style=for-the-badge)
+  ![GitHub open issues](https://img.shields.io/github/issues/<owner>/<repo>?style=for-the-badge)
+  ![GitHub open pull requests](https://img.shields.io/github/issues-pr/<owner>/<repo>?style=for-the-badge)
+  ![License](https://img.shields.io/github/license/<owner>/<repo>?style=for-the-badge)
+
+  > <Two or three lines about what the project does and for whom.>
+
+  <img src="docs/human_guide/assets/preview.png" alt="<Project> preview">
+
+  ## Installation
+
+  <Runtime prerequisites, the link to the latest release, and the shortest command. Written for the person who uses the project, not the one who changes it. Link the guide: [Installation](docs/human_guide/en/installation.md).>
+
+  ## Stack
+
+  - <language and runtime>
+  - <build tool or package manager>
+  - <data stores, services, and optional tools>
+
+  ## Contributing
+
+  ### Prerequisites
+
+  - <language and dependency versions>
+  - <supported operating systems>
+  - <guide the contributor must read>
+
+  ### Project rules
+
+  - <tests>
+  - <bilingual documentation>
+  - <CI/CD>
+  - Full rules: .ai-instructions/core/README.md
+
+  ## Documentation
+
+  - [Full guide](docs/human_guide/en/README.md)
+  - [Installation](docs/human_guide/en/installation.md)
+  - [Usage](docs/human_guide/en/usage.md)
+
+  ## License
+
+  This project is licensed under the GNU Affero General Public License v3.0 or later. See [LICENSE](LICENSE).
+  ```
+
 ### Estrutura do repositório
 
 ```text
@@ -282,6 +397,15 @@ A detecção continua considerando apenas `pom.xml`.
 | R35 | Não aceitar filtro de job, subset ou timeout próprio em `make ci-local` | must |
 | R36 | Manter o script em POSIX `sh` (`#!/bin/sh`, `set -eu`), sem arrays nem `pipefail` | must |
 | R37 | Atualizar o índice de `core/README.md` e a seção Stack do `README.md` raiz para refletir a regra e as dependências | must |
+| R38 | Definir o modelo do README raiz como esqueleto copiável em `core/documentation.md`, sem arquivo gerenciado novo | must |
+| R39 | Fixar a ordem das dez seções, com `Stack` depois de `Installation` | must |
+| R40 | Exigir `Stack` e `Documentation`, com conteúdo curto e links relativos | must |
+| R41 | Exigir, na instalação, pré-requisitos, link para a release mais recente e um comando; preview opcional em `docs/human_guide/assets/preview.png` | must |
+| R42 | Exigir badges apenas com remote público, com `<owner>/<repo>` vindo do remote | must |
+| R43 | Exigir `Contributing` com pré-requisitos e três normas resumidas + link para `.ai-instructions/core/README.md` | must |
+| R44 | Exigir `License` com a frase de `licensing.md` e o link `LICENSE` | must |
+| R45 | Manter o `pt-BR/README.md` como reprodução traduzida, com a tabela de títulos | must |
+| R46 | Não alterar `bin/aii`, o conjunto gerenciado nem o formato do lock | must |
 
 ## 7. Requisitos não-funcionais
 
@@ -313,6 +437,10 @@ A detecção continua considerando apenas `pom.xml`.
 - A primeira execução baixa a imagem e as actions do workflow; execuções seguintes não dependem de rede se o cache do `act` estiver presente.
 - `make ci-local` não roda no CI e não bloqueia a release; o GitHub Actions continua sendo o gate autoritativo.
 - O pacote continua Linux-only; o replay herda a restrição e não documenta macOS ou Windows.
+- O modelo do README raiz é normativo, mas não é verificado mecanicamente: `docs-check` cobre paridade e links relativos `](...)`, não badges nem `<img src>`.
+- O esqueleto fica em bloco cercado, portanto não entra na checagem de links; os links dele são escritos para a raiz do consumidor.
+- Badges dependem de repositório público no GitHub e de rede no cliente que renderiza o Markdown.
+- O README raiz continua em inglês; o `pt-BR/README.md` do guia é a reprodução traduzida e é o único README em português.
 
 ## 8. Critérios de aceitação
 
@@ -364,6 +492,14 @@ A detecção continua considerando apenas `pom.xml`.
 - [x] AC-46: com a imagem presente, nenhum `docker pull` é chamado; ausente, exatamente um é chamado. — coberto por `tests/ci-local.bats`; na execução real a imagem já existia e não houve pull.
 - [x] AC-47: `scripts/ci-local.sh` começa com `#!/bin/sh`, usa `set -eu`, não contém `pipefail` nem arrays, e passa em `shellcheck` e `shfmt`. — `make lint` verde.
 - [x] AC-48: `core/README.md` menciona o replay local com `act` na descrição de `ci-cd.md`, e o `README.md` raiz lista Docker e `act` como dependências opcionais de `make ci-local`. — conferido nos dois arquivos.
+- [x] AC-49: `core/documentation.md` contém o esqueleto do README raiz em bloco cercado, com as dez seções na ordem de D95 e a tabela de equivalência de títulos; `make docs` verde. — conferido; `make docs` exit 0.
+- [x] AC-50: a seção `ROOT README` exige badges só com remote público, com `<owner>/<repo>` extraído apenas de host `github.com` em dois segmentos válidos e sem copiar userinfo do remote; preview opcional em `docs/human_guide/assets/preview.png`; `Installation` com pré-requisitos + release mais recente + um comando + link para `installation.md`; `Contributing` com `Prerequisites`/`Project rules` e link para `.ai-instructions/core/README.md`; `Documentation` obrigatória; `License` com a frase de `licensing.md`. — conferido no arquivo.
+- [x] AC-51: o `README.md` raiz do pacote segue a estrutura, com switcher na linha 1, `Installation` antes de `Stack`, sem badges e sem seção `License` (E1), e `make docs` verde. — conferido; `make docs` exit 0.
+- [x] AC-52: `docs/human_guide/en/README.md` e `docs/human_guide/pt-BR/README.md` têm a mesma ordem de títulos, sem badges e sem preview, com paridade e links relativos resolvendo. — títulos e níveis idênticos; `make docs` exit 0.
+- [x] AC-53: nenhum arquivo gerenciado novo e nenhuma mudança em `bin/aii`; `git ls-tree` de `core/` continua com os mesmos nomes e `make lint`, `make test` e `make docs` ficam verdes sem editar teste existente. — `git status` com 7 `.md`; `make lint`, `make test` (59/59) e `make docs` exit 0.
+- [x] AC-54: o esqueleto não contém `LICENSE.md`, `{nome_da_licença}`, `docs/human_guide/images/` nem badge em repositório sem remote público; a seção `License` repete literalmente a frase de `core/licensing.md`. — `grep` sem ocorrência; frase idêntica a `licensing.md:22`.
+- [x] AC-55: `VERSION` permanece `2.1.0` e nenhuma tag `v2.1.0` é criada neste ciclo. — `VERSION` 2.1.0; `git tag --list 'v2.1.0'` vazio.
+- [x] AC-56: as mudanças de spec ficam em um commit `docs(spec):` com apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`; a implementação fica em um segundo commit `docs:`, com os cinco arquivos do ciclo. — branch `docs/root-readme-model`.
 
 ## 9. Restrições
 
@@ -477,6 +613,26 @@ A detecção continua considerando apenas `pom.xml`.
 | D89 | Script em POSIX `sh`, sem arrays e sem `pipefail` | Mantém a stack anunciada; o script não precisa de nada exclusivo de bash |
 | D90 | Descrição de `ci-cd.md` no índice do núcleo menciona replay local | Seção nova fora do índice fica invisível para quem começa por ele |
 | D91 | README raiz lista Docker e `act` como dependências opcionais de `make ci-local` | A seção Stack ficaria incompleta para quem for rodar o replay |
+| D92 | Modelo do README raiz é esqueleto inline em `core/documentation.md`; sem template gerenciado e sem comando | `docs-check` resolve links a partir de `core/`; template ali quebraria `make docs` e exigiria editar teste (D56) |
+| D93 | `core/documentation.md` continua dono único do README raiz | Um dono por regra (D66); seção e DoD já existem |
+| D94 | Um esqueleto em inglês + tabela de títulos para `pt-BR` | Inglês é a fonte da estrutura; paridade exige âncoras iguais; dois esqueletos derivam |
+| D95 | Ordem: switcher, H1, badges, tagline, preview, Installation, Stack, Contributing, Documentation, License | Preserva o modelo do usuário, acrescenta o exigido e põe Stack depois de Installation |
+| D96 | `## Stack` obrigatória | A regra atual e o README do pacote já a têm; remover é regressão |
+| D97 | `## Documentation` obrigatória e no idioma do arquivo | Único caminho do README até o guia; já cobrada pela DoD |
+| D98 | `Contributing` = pré-requisitos + 3 normas + link para `.ai-instructions/core/README.md`; sem página nova no guia | README é resumo; página nova cria arquivo obrigatório em paridade |
+| D99 | `Installation` para quem usa: pré-requisitos, release, um comando + link para `installation.md` | "Usuário final" não é tutorial longo; o guia é dono do tutorial |
+| D100 | `License` usa a frase de `licensing.md` e o link `LICENSE` | `licensing.md` é dono da regra; `LICENSE.md` é proibido (D63); a licença é fixa |
+| D101 | Preview em `docs/human_guide/assets/preview.png`, opcional | `assets/` já é canônico; placeholder falso é pior que ausência |
+| D102 | Badges só com remote público; sem remote, a linha é omitida | shields.io lê repositório público; privado renderiza quebrado |
+| D103 | Cinco badges fixos com `style=for-the-badge` | Conjunto do modelo; o badge de licença passa a ser válido |
+| D104 | Modelo vale para o raiz e para os dois READMEs de entrada do guia, sem badges e preview no guia | `pt-BR` reproduz o raiz e `en` o espelha; moldura só no raiz evita duplicar README e imagem |
+| D105 | READMEs existentes convergem no próximo toque material | Reescrita em massa é irrevisável e perde conteúdo local (D46) |
+| D106 | O pacote adota o modelo, sem badges e sem `License` (E1) | Regra que o pacote não segue perde autoridade; isenção já registrada |
+| D107 | `<owner>/<repo>` vem do remote `origin`; sem remote público, badges omitidos | Fato descobrível; placeholder esquecido publica badge quebrado |
+| D108 | Preview `preview.png`, alt `<Projeto> preview`, omitido sem imagem | Caminho determinístico e acessível |
+| D109 | `docs-check` não valida `<img src>` nem badges neste ciclo | Edição de teste desnecessária para entregar a regra (D56); fica em aberto |
+| D110 | Não-objetivos do ciclo confirmados | Portas adjacentes que diluem a entrega |
+| D111 | `VERSION` continua 2.1.0 e a tag `v2.1.0` não é criada; entrega em um commit `docs:` | Decisão do usuário; tag é ato manual posterior (D44) |
 
 ## 11. Riscos
 
@@ -506,6 +662,12 @@ A detecção continua considerando apenas `pom.xml`.
 | Script de referência crescer e virar projeto paralelo | Médio | Escopo mínimo (sem mounts, artefatos, volumes) e script não distribuído |
 | Regra ser lida como obrigatória em máquina sem Docker | Baixo | Texto condicional e relato da impossibilidade |
 | Stub aprovar um argv que o `act` real rejeita | Baixo | AC-35 exige uma execução real registrada; o stub cobre só a montagem |
+| Badge quebrado em repositório privado, renomeado ou sem rede | Baixo | Regra de remote público; linha omitida quando não há remote; revisão no primeiro README real |
+| Preview apontar para arquivo inexistente sem o `docs-check` acusar | Baixo | Caminho fixo e revisão visual; verificação de `<img src>` em questão em aberto |
+| Esqueleto inline inflar `core/documentation.md` | Médio | Placeholders curtos e seções de uma linha; o documento continua acionável |
+| README raiz e reprodução `pt-BR` divergirem | Médio | Tabela de títulos, paridade `en`/`pt-BR` e atualização no mesmo change |
+| Consumidores antigos não convergirem | Médio | Convergência no próximo toque material do README; sem reescrita em massa |
+| Modelo virar cerimônia e o README perder o resumo | Médio | Seções de uma linha, tutorial no guia e revisão no PR |
 
 ## 12. Questões em aberto
 
@@ -518,6 +680,8 @@ A detecção continua considerando apenas `pom.xml`.
 | Pinar a imagem por digest no `ACT_IMAGE` padrão? | Reproduzir exige pin, mas o digest envelhece e precisa de manutenção | usuário | próxima revisão do pipeline |
 | Piso mínimo de versão do `act` (0.2.99 é a testada)? | Flags e comportamento mudam entre versões | usuário | primeiro consumidor que adotar a regra |
 | Replay do `release.yml` limitado à validação de tag? | Pode ajudar em projeto com release assinado; ficou fora por publicar | usuário | primeiro projeto com release complexo |
+| Estender o `docs-check` para validar `<img src>` e badges? | O preview é um caminho relativo que pode apodrecer sem aviso; hoje só a revisão visual pega | usuário | primeira quebra real de preview |
+| O pacote adota badges quando deixar de ser privado (E1)? | Hoje o badge de licença não teria `LICENSE` para apontar | usuário | fim da isenção E1 |
 
 ## 13. Histórico de mudanças
 
@@ -541,3 +705,8 @@ A detecção continua considerando apenas `pom.xml`.
 | 2026-12-07 | Rodada 2: imagem, flags, pré-checagem, limpeza, testes de stub, lint, documentação e exit codes | Detalhes de implementação acordados |
 | 2026-12-07 | Rodada 2b: dialeto POSIX `sh`, descrição no índice do núcleo e Stack do README | Convenções que faltavam explicitar |
 | 2026-12-07 | Aprovação do usuário; status alterado para aprovado (v2.1.0) | Fim do kickoff do ciclo v3 |
+| 2026-12-07 | Ciclo v4: modelo padrão do README raiz e da reprodução `pt-BR` | Pedido do usuário; nenhuma regra existia para o README principal |
+| 2026-12-07 | Status volta a "em aprovação" até o aceite do ciclo v4 | Ciclo novo exige aprovação explícita |
+| 2026-12-07 | Rodada 1: esqueleto inline, dono do documento, um esqueleto em inglês, dez seções, Stack após Installation, badges condicionais, preview opcional, License fixa | Mecanismo e estrutura acordados |
+| 2026-12-07 | Rodada 2: alcance nos três READMEs sem moldura no guia, convergência no próximo toque, dogfooding, `<owner>/<repo>` do remote, preview fixo, `<img>` fora do `docs-check`, não-objetivos, sem tag | Rollout e verificação acordados |
+| 2026-12-07 | Aprovação do usuário; status alterado para aprovado (ciclo v4) | Fim do kickoff do ciclo v4; release permanece pendente (D111) |

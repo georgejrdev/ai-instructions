@@ -670,3 +670,163 @@ O usuário aprovou o `SPEC.md` sem ajustes ("Recomendação para todos" em respo
 - Premissa ajustada: o `act-toolcache` é reaproveitado, mas o tempo não cai de forma mensurável, porque o workflow instala as próprias ferramentas em cada execução. Registrado em `ci.md`.
 - Observação: os logs trazem `sudo: unable to resolve host <hostname>` nos jobs `Lint` e `Test`, sem afetar o exit code.
 - Pendente de pedido explícito do usuário: tag anotada `v2.1.0`, `release.yml` e instalação por versão (AC-43).
+
+---
+
+# Ciclo v4 — Modelo padrão do README raiz
+
+**Iniciado:** 2026-12-07
+**Status:** concluído
+**Pedido:** hoje não há regra para o `README.md` principal (nem a versão `en`, nem a `pt-BR`). Definir um modelo padrão que todos os projetos que usam o `aii` devem seguir: título, badges do GitHub, tagline curta, preview, "Como instalar" orientado ao usuário final, "Contribuindo" com pré-requisitos e normas do projeto, e "Licença". Decidir se isso vira instrução ou um `README.md` instalado já adaptado por idioma. Manter a entrega na `v2.1.0`.
+
+## Estado observado (fatos verificados no repositório)
+
+- **Conjunto gerenciado:** `tag_managed_files` instala `core/[^/]+\.md` (plano) e `languages/<lang>/INSTRUCTIONS.md`; `validate_lock_path` aceita exatamente esses formatos. Um `core/*.md` novo entra no install/update/check **sem mudança no CLI**.
+- **Precedente de template:** `core/LICENSE.md` já é um `core/*.md` gerenciado que não é instrução: o agente copia o conteúdo para `LICENSE` na raiz. `core/README.md` o lista em `TEMPLATES`. É o único arquivo isento do `docs-check`.
+- **Verificação de docs:** `tests/docs-check.sh` percorre **todos** os `core/*.md` exceto `LICENSE.md` e resolve cada link relativo **a partir de `core/`**; blocos cercados e código inline são descartados, links `http(s)` são ignorados. Também verifica o `README.md` da raiz. Consequência: um template em `core/` com links como `docs/human_guide/en/README.md` ou `LICENSE` **quebraria `make docs`**, salvo edição do `docs-check.sh` (arquivo de teste, sujeito à D56).
+- **Regra atual do README raiz** (`core/documentation.md`, seção `ROOT README`): um único `README.md`, em inglês; switcher na linha 1 e título na linha 3; conteúdo = nome, um parágrafo, stack, requisitos, comando de instalação, quickstart e seção Documentation; sem README localizado na raiz; apenas links relativos.
+- **Licença** (`core/licensing.md`): a seção License tem frase fixa em inglês terminando em `See [LICENSE](LICENSE)`. É proibido criar `LICENSE.md`. O modelo proposto usa `{nome_da_licença}` e `LICENSE.md`, ambos em conflito.
+- **Assets** (`core/documentation.md`): imagem compartilhada vive em `docs/human_guide/assets/`, uma vez, referenciada pelos dois idiomas. O modelo proposto usa `docs/human_guide/images/preview.png`.
+- **Paridade:** `en/` e `pt-BR/` são espelhos; o `pt-BR/README.md` do guia reproduz o README raiz traduzido. Todo link do README raiz é checado por `make docs`.
+- **Isenção E1:** o pacote não tem `LICENSE` nem `docs/design`; portanto o próprio README não pode exibir a seção License nem um badge de licença válido.
+- **Testes:** `tests/docs.bats` (5 casos) exercita o `docs-check.sh` com fixtures; `tests/install.bats` verifica a existência de `core/README.md` e `core/documentation.md`, sem contagem exata de arquivos. Nenhum teste lê o conteúdo de `documentation.md`.
+- **Versões:** tags existentes `v1.0.0` e `v2.0.0`; `VERSION` = 2.1.0 **sem tag**. A regra pode entrar na `v2.1.0` sem antecipar release nova, como pedido.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `core/documentation.md`, `core/README.md`, `README.md`, `docs/human_guide/{en,pt-BR}/README.md` e `VERSION` são implementados por `lead`/`build` a partir da spec aprovada.
+
+---
+
+## Rodada 1 — Mecanismo e estrutura do modelo
+
+**Data:** 2026-12-07
+
+**Perguntas**
+1. Q: O modelo é instrução com esqueleto inline, arquivo template gerenciado (`core/README.template.md`) ou comando novo do `aii`?
+   A: Esqueleto inline em `core/documentation.md`. Aceita.
+2. Q: O documento dono é `core/documentation.md` ou um `core/readme.md` novo?
+   A: `core/documentation.md`, na seção `ROOT README`. Aceita.
+3. Q: Um esqueleto em inglês com tabela de títulos, ou dois esqueletos completos?
+   A: Um em inglês + tabela de equivalência. Aceita.
+4. Q: Aceita a lista consolidada de dez seções?
+   A: Aceita, com uma mudança: `## Stack` vem **depois** de `## Installation`.
+5. Q: `## Stack` é obrigatória?
+   A: Sim. Aceita.
+6. Q: `## Documentation` é obrigatória?
+   A: Sim. Aceita.
+7. Q: `Contributing` com 3 bullets + link, lista completa ou página nova?
+   A: 3 bullets + link para `.ai-instructions/core/README.md`. Aceita.
+8. Q: `Installation` curta + link ou tutorial completo no README?
+   A: Curta + link para `installation.md`. Aceita.
+9. Q: A seção `License` usa a frase fixa de `licensing.md` e o link `LICENSE`, sem `{nome_da_licença}` nem `LICENSE.md`?
+   A: Sim. Aceita.
+10. Q: Preview em `docs/human_guide/assets/preview.png`, opcional quando não há imagem?
+    A: Sim. Aceita.
+11. Q: Badges só quando existe remote público no GitHub?
+    A: Sim. Aceita.
+12. Q: Os cinco badges do modelo, com `style=for-the-badge`?
+    A: Sim. Aceita.
+
+**Decisões**
+- D92: O modelo é uma instrução com esqueleto copiável dentro da seção `ROOT README` de `core/documentation.md`. Sem arquivo template gerenciado e sem comando novo. — motivo: `tests/docs-check.sh` resolve todo link relativo a partir de `core/`, então um template em `core/` com links `docs/...` e `LICENSE` quebraria `make docs`; corrigir isso exigiria editar arquivo de teste (D56). O esqueleto cercado não é checado, o precedente do `DESIGN.md` já é esse e o CLI continua intocado (D49, D69).
+- D93: `core/documentation.md` continua sendo o único dono do README raiz; nenhum `core/readme.md` é criado. — motivo: um dono por regra (D66); a seção e a Definition of Done já existem ali.
+- D94: O esqueleto é único, em inglês, acompanhado de uma tabela de equivalência de títulos para `pt-BR`. — motivo: a política de idioma fixa o inglês como fonte da estrutura e a paridade exige âncoras iguais; dois esqueletos completos duplicariam 40 linhas e derivariam.
+- D95: A ordem canônica do README raiz é: switcher, `# <Projeto>`, badges, tagline em blockquote, preview, `## Installation`, `## Stack`, `## Contributing` (`### Prerequisites`, `### Project rules`), `## Documentation`, `## License`. — motivo: preserva o modelo do usuário, acrescenta o que as regras vigentes exigem e coloca `Stack` depois de `Installation` por decisão explícita do usuário.
+- D96: `## Stack` é obrigatória, com um bullet curto por linguagem/runtime, build e serviços. — motivo: a regra atual e o README do pacote já a têm; removê-la perderia informação que a tagline não carrega.
+- D97: `## Documentation` é obrigatória e lista o guia no idioma do próprio arquivo. — motivo: é o único caminho do README raiz até o `human_guide` e já é cobrada pela DoD e pelo `docs-check`.
+- D98: `Contributing` tem `### Prerequisites` (toolchain de quem contribui) e `### Project rules` com três bullets — testes, documentação bilíngue e CI/CD — mais o link para `.ai-instructions/core/README.md`. Sem página nova `contributing.md`. — motivo: o README raiz é resumo; uma página nova criaria mais um arquivo obrigatório em paridade.
+- D99: `Installation` é para quem **usa** o projeto: pré-requisitos de runtime, link para a release mais recente quando o projeto publica releases e o comando mais curto, seguido do link para `docs/human_guide/<lang>/installation.md`. — motivo: "usuário final" não significa tutorial longo; o guia é dono do tutorial e a regra de não duplicar continua válida.
+- D100: `License` usa exatamente a frase de `core/licensing.md` e o link `LICENSE`. `{nome_da_licença}` e `LICENSE.md` não existem. — motivo: `licensing.md` é dono da regra, a D63 proíbe `LICENSE.md` e o nome da licença é fixo (`AGPL-3.0-or-later`), não um placeholder.
+- D101: O preview fica em `docs/human_guide/assets/preview.png` e a linha é omitida quando não há imagem. — motivo: `assets/` já é o nome canônico (a regra atual não muda) e uma imagem placeholder falsa é pior que a ausência.
+- D102: A linha de badges só existe quando o repositório tem remote público no GitHub; sem remote público, a linha inteira é omitida. — motivo: shields.io lê repositório público; em repositório privado ou sem remote os badges renderizam quebrados.
+- D103: O conjunto é fixo em cinco badges com `style=for-the-badge`: repo size, language count, open issues, open pull requests e license. — motivo: é o conjunto do modelo do usuário e o badge de licença passa a ser válido porque `LICENSE` e AGPL são obrigatórios.
+
+**Adiado**
+- Convergência dos READMEs existentes, dogfooding do pacote, preenchimento de `<owner>/<repo>`, verificação do `<img>` e não-objetivos — Rodada 2.
+- Critérios de aceitação e aprovação — Rodada 3.
+
+---
+
+## Rodada 2 — Alcance, convergência e verificação
+
+**Data:** 2026-12-07
+
+**Perguntas**
+13. Q: O modelo vale para raiz + `en` + `pt-BR`, só raiz + `pt-BR`, ou só raiz?
+    A: Raiz e os dois READMEs de entrada do guia, sem badges e sem preview no guia. Aceita (opção b).
+14. Q: READMEs existentes convergem quando?
+    A: No próximo toque material, sem migração em massa. Aceita.
+15. Q: O pacote adota o modelo para si?
+    A: Sim, estrutura e texto, sem badges (repositório não público) e sem seção `License` (E1). Aceita.
+16. Q: Como preencher `<owner>/<repo>`?
+    A: Derivar do `git remote get-url origin`; sem remote público, omitir badges. Aceita.
+17. Q: Nome do preview?
+    A: Fixo `preview.png`, alt `<Projeto> preview`, linha omitida sem imagem. Aceita.
+18. Q: Estender o `docs-check` para `<img src>` agora?
+    A: Não; fica como questão em aberto. Aceita.
+19. Q: Confirma a lista de não-objetivos?
+    A: Sim, a lista inteira. Aceita.
+20. Q: Fechar a `v2.1.0` com tag anotada ao fim deste ciclo?
+    A: **Não.** Não fechar a versão e não criar a tag; apenas commitar as mudanças no fim.
+
+**Decisões**
+- D104: O modelo vale para o `README.md` raiz e para os dois READMEs de entrada do guia (`en` e `pt-BR`), que recebem as mesmas seções traduzidas e o índice de páginas do guia, **sem** a linha de badges e sem o preview. — motivo: o `pt-BR/README.md` reproduz o raiz traduzido e o `en/README.md` é o espelho estrutural dele; manter badges e preview só na raiz evita duplicar o README em inglês (proibido pela regra de não duplicação) e duplicar a imagem.
+- D105: READMEs existentes nos consumidores convergem no próximo toque material; nenhuma reescrita em massa e nenhum script de migração. — motivo: mesma lógica da D46; uma reescrita de 5–15 READMEs em um commit é irrevisável e propensa a perda de conteúdo local.
+- D106: O próprio pacote adota o modelo, sem a linha de badges (o repositório não é público) e sem a seção `License` (isenção E1). — motivo: uma regra que o pacote não segue perde autoridade; a isenção já está registrada em `core/README.md`.
+- D107: `<owner>/<repo>` é preenchido a partir de `git remote get-url origin`; sem remote público, a linha de badges é omitida em vez de virar placeholder. — motivo: é fato descobrível, e placeholder esquecido produz badge quebrado publicado.
+- D108: O preview tem nome fixo `preview.png`, alt text `<Projeto> preview`, e a linha é omitida quando não existe imagem. — motivo: caminho determinístico permite a mesma regra em todo projeto; o alt text nomeia o projeto para leitores de tela.
+- D109: `docs-check.sh` não valida `<img src>` nem badges neste ciclo. — motivo: a edição do arquivo de teste não é necessária para entregar a regra e está sujeita à D56; fica como questão em aberto.
+- D110: Não-objetivos confirmados: sem geração/escrita do README pelo `aii`; sem template gerenciado novo; sem validação mecânica de badges/imagem/conteúdo; sem migração em massa; sem README localizado na raiz; sem mover `assets/` para `images/`; sem página `contributing.md`; sem bump para 2.2.0. — motivo: portas adjacentes que diluem o ciclo.
+- D111: A `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente; este ciclo não fecha release. As mudanças são entregues em um único commit `docs:` ao fim. — motivo: decisão explícita do usuário; a tag é ato manual posterior (D44).
+
+**Adiado**
+- Implementação em `core/documentation.md`, `core/README.md` e nos três READMEs — `lead`/`build`.
+- Tag `v2.1.0`, `release.yml` e instalação por versão — pendentes de pedido explícito (D111).
+- Validação de `<img src>` no `docs-check` — questão em aberto.
+
+---
+
+## Rodada 3 — Confirmação
+
+**Data:** 2026-12-07
+
+**Perguntas**
+21. Q: Aprova o `docs/spec/SPEC.md` como está, com AC-49 a AC-56, as premissas e as questões em aberto?
+    A: Aprovado.
+
+**Decisões**
+- D112: O `SPEC.md` do ciclo v4 está aprovado; a implementação pode começar a partir dele. — motivo: confirmação explícita do usuário.
+
+**Adiado**
+- Implementação (`core/documentation.md`, `core/README.md`, os três READMEs) — `lead`/`build`.
+- Commit `docs:` das mudanças deste ciclo — pendente de execução por `lead` ou pelo usuário; este agente não executa shell.
+- Tag `v2.1.0` — pendente de pedido explícito (D111).
+
+## Aprovação (v4)
+
+**Data:** 2026-12-07
+
+O usuário aprovou o `SPEC.md` ("aprovo") sem ajustes após a Rodada 3. Status marcado como aprovado; kickoff do ciclo v4 encerrado.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo. Se o build precisar alterar `tests/docs-check.sh` ou qualquer teste existente, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Alterados: `core/documentation.md` (modelo e esqueleto na seção `ROOT README`, DoD), `core/README.md` (descrição de `documentation.md`), `README.md`, `docs/human_guide/en/README.md`, `docs/human_guide/pt-BR/README.md`.
+- Não alterados: `bin/aii`, o conjunto gerenciado, o lock, `VERSION` e os testes.
+- Verificação: `make lint`, `make test`, `make docs` verdes; conferir a ordem das seções e a ausência de `LICENSE.md`, `{nome_da_licença}` e `images/` no esqueleto.
+- Proibido: criar tag, rodar `aii` contra consumidores, reescrever READMEs de outros projetos, adicionar arquivo em `core/` ou página `contributing.md`.
+- Commit: um único `docs:` com os dois arquivos de `docs/spec/` (AC-56), em branch `docs/root-readme-model` conforme `core/commits-and-branches.md`.
+
+## Execução e verificação (v4)
+
+**Data:** 2026-12-07
+
+- **Implementação:** `core/documentation.md` (modelo, esqueleto, DoD e proibições), `core/README.md` (índice), `README.md`, `docs/human_guide/{en,pt-BR}/README.md`. Nenhum arquivo gerenciado novo, `bin/aii`, teste ou `VERSION` alterado.
+- **Revisão:** apontou (1) a DoD de `License` sem a isenção do próprio pacote, (2) o AC-56 ambíguo sobre o conteúdo do commit e (3) o placeholder do esqueleto sem link. Corrigidos; a revisão também sugeriu endurecer a regra de badges.
+- **Segurança:** sem segredos, PII, dependências ou workflows novos. Achado material: a regra de badge podia copiar a URL do remote literalmente (userinfo com token) e não validava o host. Corrigido: só `github.com`, dois segmentos `^[A-Za-z0-9_.-]+$`, descarte de esquema/host/porta/userinfo/`.git`, linha omitida fora disso, aspas escapadas.
+- **QA:** `make lint` exit 0, `make test` 59/59, `make docs` exit 0; `VERSION` 2.1.0; `git tag --list 'v2.1.0'` vazio; `git status` com 7 `.md` (5 de implementação + 2 de spec). AC-49 a AC-55 verificados.
+- **Não verificado por ferramenta:** ordem de títulos `en`/`pt-BR` (conferida por leitura; `docs-check` só compara arquivos e links) e `<img src>`/badges (D109).
+- **Commit:** branch `docs/root-readme-model`, dois commits — `docs(spec): define the root README model` e `docs: apply the root README model`.
+- **Pendente:** tag `v2.1.0` e `release.yml` (D111).
