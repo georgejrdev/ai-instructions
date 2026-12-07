@@ -4,7 +4,7 @@
 These rules apply to every file under `.github/workflows` and to every change the AI makes to the delivery pipeline of this repository. When the project uses another CI provider, the same principles apply to the equivalent pipeline definition.
 
 ## GENERAL PRINCIPLES
-- The pipeline must be reproducible locally: every check that runs in CI must be invocable with a single documented command on a developer machine (e.g., `npm run lint`, `make test`).
+- The pipeline must be reproducible locally: every check that runs in CI must be invocable with a single documented command on a developer machine (e.g., `npm run lint`, `make test`). The workflow file itself is replayed with `act` before a push; see LOCAL REPLAY (ACT).
 - CI must call the project's own scripts, never an inline reimplementation of them. If a check is not reachable through a script, add the script instead of duplicating the command inside the workflow.
 - The only legitimate CI-only steps are the ones that genuinely depend on the runner (service containers, virtual displays, code signing, artifact publishing).
 - Fail fast: the cheapest checks run first, so a typo fails in seconds instead of after a full test suite.
@@ -133,6 +133,16 @@ Additional rules:
 - When the version must appear literally, it must match the file and be updated in the same change.
 - Action versions are explicit and reviewed. Dependency automation (Dependabot or Renovate) keeps pinned actions and pinned runtimes current; do not leave a pipeline frozen on a deprecated runner image.
 
+## LOCAL REPLAY (ACT)
+- Every change to `.github/workflows` is replayed locally with `act` before the push, when Docker and `act` are available.
+- The replay runs the repository's workflow file, never an edited copy, and runs every job of the CI workflow.
+- One documented command (`make ci-local` by default) checks the prerequisites, runs the replay and cleans up; the output of `act` is the output of the command.
+- When the replay is not possible, name the missing prerequisite and do not claim that the workflow was verified.
+- Release and deploy workflows stay out of the replay, with the reason recorded in the project: they publish, sign, or require a secret that the local run does not have.
+- The local replay does not replace GitHub Actions: branch protection, the GitHub cache and `services:` are not reproduced.
+- `actionlint` remains recommended when available, as complementary static validation.
+- The project records the limits of the replay and the measured run time.
+
 ## AGENT RULES (NON-NEGOTIABLE)
 - The AI must never make a pipeline green by weakening it. Removing or renaming a failing step, adding `continue-on-error`, appending `|| true`, using `--no-verify`, disabling a workflow (`if: false`, deleting the file, renaming it to `.yml.disabled`), broadening `permissions`, or narrowing the trigger are all forbidden ways to hide a real failure.
 - If a gate breaks, the code is wrong, not the gate. The same rule that protects legacy tests protects the pipeline.
@@ -154,6 +164,7 @@ A pipeline change is done only when:
 - [ ] No secret is echoed, hardcoded, or placed in an `if:` condition.
 - [ ] Releases run only from `v*` tags, validate the tag against the manifest version, and publish immutable artifacts with `if-no-files-found: error`.
 - [ ] The workflow file passes a YAML check (`actionlint` when available).
+- [ ] The workflow change was replayed locally with `act`, or the missing prerequisite was reported.
 - [ ] The user was told about any new secret, environment, or required check.
 
 ## WHAT NOT TO DO
@@ -168,3 +179,4 @@ A pipeline change is done only when:
 - Do not hardcode a runtime version that already exists in `.tool-versions` or `.nvmrc`.
 - Do not leave a pipeline running on a deprecated runner image or a stale action version.
 - Do not create or push tags, or trigger a release, without an explicit request from the user.
+- Do not claim that a workflow change is verified without replaying it when the replay was possible.

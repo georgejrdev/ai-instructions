@@ -1,14 +1,17 @@
-.PHONY: test lint docs check-version
+.PHONY: test lint docs ci-local check-version
 
 test:
 	bats tests/
 
 lint:
-	shellcheck bin/aii tests/helpers.bash tests/*.sh
-	shfmt -d -i 2 -ci bin/aii tests/helpers.bash tests/*.sh
+	shellcheck bin/aii scripts/*.sh tests/helpers.bash tests/*.sh
+	shfmt -d -i 2 -ci bin/aii scripts/*.sh tests/helpers.bash tests/*.sh
 
 docs:
 	sh tests/docs-check.sh
+
+ci-local:
+	./scripts/ci-local.sh
 
 check-version:
 	sh tests/check-version.sh "$(TAG)"

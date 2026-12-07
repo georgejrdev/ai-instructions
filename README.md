@@ -9,6 +9,7 @@ A versioned pack of instructions for AI coding agents. It installs the same rule
 - Linux only.
 - POSIX `sh`; no runtime beyond `git`, `sha256sum`, and `diff`.
 - `bats`, `shellcheck`, and `shfmt` are development dependencies, used by `make test` and `make lint`.
+- Docker and `act` are optional development dependencies, used only by `make ci-local`.
 
 ## Set up a new machine
 
@@ -78,3 +79,4 @@ The instructions live in [core/README.md](core/README.md). Read it first, then t
 - [Full guide](docs/human_guide/en/README.md)
 - [Installation](docs/human_guide/en/installation.md)
 - [Usage](docs/human_guide/en/usage.md)
+- [CI](docs/human_guide/en/ci.md)

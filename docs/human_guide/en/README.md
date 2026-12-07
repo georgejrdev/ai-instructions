@@ -45,4 +45,5 @@ The instructions live in [core/README.md](../../../core/README.md). Read it firs
 
 - [Installation](installation.md)
 - [Usage](usage.md)
+- [CI](ci.md)
 - [Root README](../../../README.md)

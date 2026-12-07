@@ -45,4 +45,5 @@ As instruções ficam em [core/README.md](../../../core/README.md). Leia esse ar
 
 - [Instalação](installation.md)
 - [Uso](usage.md)
+- [CI](ci.md)
 - [README raiz](../../../README.md)

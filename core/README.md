@@ -10,7 +10,7 @@ These are the rules AI agents must follow in this repository.
 - [Documentation](./documentation.md) — `docs/design`, `docs/human_guide`, `docs/spec`, `DESIGN.md`, root README rules, and mandatory translation parity.
 - [Environment and secrets](./environment.md) — `.env`, `.env.example`, rotation, and CI secrets.
 - [Licensing](./licensing.md) — AGPL-3.0-or-later, the `LICENSE` file, the README notice, and manifest metadata.
-- [CI/CD](./ci-cd.md) — GitHub Actions workflows, required CI gate, tag-based releases, permissions, security, and definition of done.
+- [CI/CD](./ci-cd.md) — GitHub Actions workflows, required CI gate, local replay with `act`, tag-based releases, permissions, security, and definition of done.
 
 ## TEMPLATES
 - [`LICENSE.md`](./LICENSE.md) — canonical GNU AGPL v3 text with the project copyright line. Copy it to `LICENSE` at the project root, byte for byte. It is a template, not an instruction document.
