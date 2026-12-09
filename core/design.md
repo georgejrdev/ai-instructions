@@ -24,6 +24,7 @@ function process(order):
 - Before deviating, stop and present: the conflict, the options, the trade-off, and the cost of the alternative.
 - Continue only with explicit approval, then record the decision in `docs/design/DESIGN.md` with date, context, decision, rationale, and discarded alternatives, and explain the reason in the commit body.
 - Never deviate silently. "It was faster" is not a recorded trade-off.
+- A visual deviation from a reference follows the same discipline: stop before the code, obtain explicit approval, and record a D-XX; see [figma.md](./figma.md).
 
 ## DEPENDENCY INVERSION AND INJECTION (MANDATORY)
 - Inversion: a high-level module depends on an interface, never on a concrete low-level module.
@@ -55,4 +56,5 @@ function process(order):
 - Do not use inheritance to reuse code.
 - Do not relax a validation so the happy path passes.
 - Do not deviate from SOLID without the recorded conversation.
+- Do not treat a visual reference as inspiration; a deviation from it follows the same stop-and-record rule (see `figma.md`).
 - Do not replace a primitive with a type that has no validation and no behavior.

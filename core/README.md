@@ -7,6 +7,7 @@ These are the rules AI agents must follow in this repository.
 - [Written tests](./written-tests.md) — test selection, triple coverage, design conventions, mocking, coverage, execution, and definition of done.
 - [Change control](./change-control.md) — explicit approval for test edits and contract changes, and how the decision is recorded.
 - [Design](./design.md) — early return, SOLID with a negotiated exception, dependency inversion and injection, and complex types instead of primitives.
+- [Figma and visual reference](./figma.md) — the reference as a contract, the closed extraction list, `docs/design/TOKENS.md`, work order, frame evidence, deviations, and omissions.
 - [Documentation](./documentation.md) — `docs/design`, `docs/human_guide`, `docs/spec`, `DESIGN.md`, the root README model and rules, and mandatory translation parity.
 - [Environment and secrets](./environment.md) — `.env`, `.env.example`, rotation, and CI secrets.
 - [Licensing](./licensing.md) — AGPL-3.0-or-later, the `LICENSE` file, the README notice, and manifest metadata.

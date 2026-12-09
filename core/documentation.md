@@ -1,13 +1,16 @@
 # INSTRUCTIONS FOR DOCUMENTATION
 
 ## SCOPE
-These rules apply to every documentation file the AI creates, changes, moves, or deletes in this repository: `docs/design/DESIGN.md`, `docs/human_guide`, `docs/spec`, and the root README.
+These rules apply to every documentation file the AI creates, changes, moves, or deletes in this repository: `docs/design/DESIGN.md`, `docs/design/TOKENS.md`, `docs/human_guide`, `docs/spec`, and the root README.
 
 ## DOCUMENTATION LAYOUT
 ```text
 docs/
 ├── design/
-│   └── DESIGN.md
+│   ├── DESIGN.md
+│   ├── TOKENS.md          # tokens for the active visual reference
+│   └── assets/
+│       └── fidelity/      # one 1x contact sheet per slice, at most 500 KB
 ├── human_guide/
 │   ├── assets/            # shared images and diagrams, language-neutral
 │   ├── en/
@@ -25,6 +28,9 @@ docs/
 - `docs/` is the only home for project documentation. Do not scatter Markdown at the root beyond the README.
 - Obligatory: `docs/design/DESIGN.md` and `docs/human_guide/{en,pt-BR}/`, each with a `README.md`.
 - `docs/spec/` exists only after a kickoff. It holds the agreed specification and the append-only decision log.
+- `docs/design/TOKENS.md` is required whenever a visual reference is active; it is a file, not a folder, and it is outside the `en`/`pt-BR` parity.
+- Fidelity evidence is at most one 1x contact sheet per slice under `docs/design/assets/fidelity/`, capped at 500 KB per file and 2 MB in total for the repository.
+- This layout is owned here; how a visual reference is consumed — extraction, tokens, evidence, deviation — is owned by [figma.md](./figma.md).
 - No other subfolder under `docs/` without an explicit request.
 - A project without `docs/` is incomplete. Create the structure in the first change that touches the project, with real content: the guide README, the `DESIGN.md` with its Figma section, and nothing empty.
 - The retired folder name is not used. The canonical name is `human_guide`; never recreate a retired folder or an alias.
@@ -32,8 +38,12 @@ docs/
 ## DESIGN.MD
 - `docs/design/DESIGN.md` is the design decision log. It records the visual design and the software design: layout, components, interaction, and every deviation from SOLID or the dependency rules.
 - The file has exactly two top-level sections, in this order: `## Figma` and `## Decisions`. Never invert them, never omit one.
-- `## Figma` is a table with `Name`, `Link`, `Scope`, and `Status`. Every Figma link the user provides is recorded here in the same change in which it was received, even before any implementation.
-- Figma links are append-only. Never remove or rewrite a link; change its `Status` instead (`active`, `archived`, or `superseded by D-XX`).
+- `## Figma` is a four-column table with `Name`, `Link`, `Scope`, and `Status`. Every Figma link the user provides is recorded here in the same change in which it was received, even before any implementation. A link `Status` is one of `active`, `archived`, or `superseded by D-XX`.
+- Under each link, `## Figma` carries a frame inventory in the shape below. The inventory is append-only and lives in the same section; there is no third top-level section.
+- The inventory `Scope` is `in scope` or `out of scope`. Every frame of the file is listed.
+- The frame `Fidelity status` is one of `verified`, `pending`, or `deviation D-XX` — a different enum from the link `Status`.
+- The `Node ID` column holds a node-id for a Figma frame and the file/region otherwise.
+- Figma links are append-only. Never remove or rewrite a link; change its `Status` instead.
 - When there is no Figma link, the section keeps the table header and the single line `None.` The section is never deleted.
 - Each decision is numbered `D-01`, `D-02`, and so on, and contains `Date`, `Status`, `Context`, `Decision`, `Rationale`, and `Alternatives considered`.
 - A decision is never deleted. A new decision supersedes the old one and the old one records `Status: superseded by D-XX`.
@@ -49,6 +59,12 @@ docs/
   | Name | Link | Scope | Status |
   | --- | --- | --- | --- |
   | Home | https://www.figma.com/design/<key>/... | Landing page | active |
+
+  <!-- One frame inventory per link, appended below its row. -->
+
+  | Frame | Node ID | Scope | Fidelity status | Anchors (expected → measured) |
+  | --- | --- | --- | --- | --- |
+  | <frame> | <node-id> | in scope | pending | <anchor> <expected> → <measured> |
 
   ## Decisions
 
@@ -228,6 +244,7 @@ docs/
 A documentation change is done only when:
 - [ ] `docs/design/DESIGN.md` exists with the `## Figma` section before `## Decisions`.
 - [ ] Every Figma link provided so far is registered, with no link removed.
+- [ ] Visual fidelity: the active reference has `docs/design/TOKENS.md` and a frame inventory in the shape owned by [figma.md](./figma.md).
 - [ ] `docs/human_guide/en/` and `docs/human_guide/pt-BR/` both exist, each with a `README.md`.
 - [ ] Every file has a counterpart with the same relative path in the other language.
 - [ ] Headings, commands, and code blocks are equivalent on both sides.
