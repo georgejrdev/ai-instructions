@@ -1045,3 +1045,149 @@ O usuário aprovou o `SPEC.md` ("Aprovar") sem ajustes após a Rodada 3. Status 
 **Impacto:** `core/figma.md` (104 linhas, ordem dos títulos preservada), `core/documentation.md` (teto agregado no layout, enum de fidelidade separado do enum de link, forma do inventário, DoD). `core/design.md` e `core/README.md` inalterados nesta emenda. `docs/spec/SPEC.md` recebeu D137–D141, AC-70 e AC-71. `make docs`, `make lint` e `make test` verdes (59/59) após a emenda.
 
 ---
+
+# Ciclo v6 — Regras de release
+
+## Pedido
+
+**Data:** 2026-12-08
+
+O usuário perguntou se o release com GitHub Actions que já funciona nos projetos Robin, Consumed e outros já era regra do `aii instructions`. A resposta foi "como regra escrita, quase toda; como artefato distribuído, não" — e a comparação dos cinco workflows mostrou que os mesmos cinco pontos foram resolvidos de cinco formas diferentes. Pedido: transformar a prática em regra, sem distribuir workflow.
+
+## Estado observado (fatos verificados)
+
+**No pacote**
+- `core/ci-cd.md` já cobre: trigger em tag `v*` (`:24-31`), validação da tag contra o manifest (`:54-71`), `contents: write` só no job (`:72-76`), imutabilidade (`:77`), `if-no-files-found: error` (`:78-86`), `gh release create` (`:87`), notas dos commits (`:88`), "a release roda a mesma validação do CI" (`:89`) e proibição de o agente criar tag sem pedido (`:90`).
+- Lacunas medidas: `:12` exige idempotência sem dar procedimento; `:152` manda listar segredos sem preflight; `:78-86` fala só de `upload-artifact`; `:119-134` fixa runtime e não a imagem do runner; `:16` nomeia `deploy.yml` sem regra de registry; o exemplo de `:56-71` mostra YAML inline e ensina o oposto de `:8`.
+- O processo de cortar release (commit `chore(release)`, tag anotada, `git push origin`) está só neste Kickoff (D34, D44) — documento não instalado em consumidor. `chore(release)` não aparece em `core/commits-and-branches.md`.
+- O `release.yml` do pacote valida a tag com `sh tests/check-version.sh` e publica, sem rodar lint/test: viola `:89`.
+- `tag_managed_files` instala `core/[^/]+\.md` e `languages/<mod>/INSTRUCTIONS.md`; workflow não é distribuído e `validate_lock_path` não o aceita.
+- `ci.yml` instala shellcheck, shfmt 3.14.1 (com sha256) e bats inline, em jobs separados; `make lint`, `make test` e `make docs` são as entradas únicas (R-não-funcional).
+
+**Nos cinco projetos (2026-12-08)**
+- Preflight de segredo: só o Fit.me falha com `::error::Missing repository secret` antes de compilar.
+- Rerun do publish: Robin sai 0 sem conferir assets; Fit.me falha em draft e em release sem os assets esperados, sai 0 quando estão lá; Consumed e pacote usam `gh release create` puro; Whatsapp-Wrapper usa `softprops/action-gh-release@v2`, que viola o pin por SHA de `:104`.
+- Assets e checksum: Robin publica `dist/*.tar.gz` + `.sha256`; Fit.me publica APK + `.sha256`; Consumed publica só o AppImage; Notifier publica só imagem.
+- Imagem de runner: Robin fixa `ubuntu-22.04` por glibc 2.35, com comentário; os outros usam `ubuntu-latest`.
+- Registry: só o Notifier publica (ghcr.io, `packages: write`, nome minúsculo via `tr`, `docker login --password-stdin`).
+- Notas: `--generate-notes` no Robin, Consumed e Notifier; script próprio no Fit.me e no pacote.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `core/ci-cd.md`, `core/commits-and-branches.md`, `.github/workflows/release.yml` e `docs/human_guide/{en,pt-BR}/ci.md` são implementados por `lead`/`build` a partir da spec aprovada. Nenhum teste existente é editado; se o build precisar, para e pede autorização (D56).
+
+---
+
+## Rodada 1 — Contrato da regra
+
+**Data:** 2026-12-08
+
+**Perguntas**
+1. Q: O release dos projetos já é regra do pacote?
+   A: Parcialmente. Trigger, validação da tag e imutabilidade são regra; rerun, preflight, asset, imagem do runner, registry e o corte da tag não são. Aceita como diagnóstico.
+2. Q: A regra ganha documento novo no núcleo?
+   A: Não. Entra em `core/ci-cd.md`, que já é dono do release; um dono por regra (D66). Aceita.
+3. Q: Distribuir um `release.yml` template no conjunto gerenciado?
+   A: Não. Precedente D69: a regra e o padrão documentado viajam; workflow não. Exigiria mudança no CLI e no lock. Aceita (opção C descartada).
+4. Q: Qual é o procedimento de reexecução?
+   A: Consultar antes de criar; três desfechos (cria, sai 0 com assets completos, falha em draft ou parcial); proibida action que cria-ou-atualiza. Aceita.
+5. Q: Preflight de segredos é obrigatório?
+   A: Sim, antes do build, com um `::error` por ausente, falha única e nenhum default. Aceita.
+6. Q: O que a release anexa?
+   A: Os arquivos validados pelo próprio job, com checksum; `upload-artifact` é diagnóstico, não entrega. Aceita.
+7. Q: As notas vêm de onde?
+   A: Uma fonte por projeto: `--generate-notes` ou script sobre os commits convencionais; nunca à mão, nunca misturadas. Aceita.
+8. Q: A imagem do runner vira regra?
+   A: Sim. É contrato de compatibilidade: pin com motivo em comentário quando o binário depende da libc; troca exige executar no alvo mais antigo. Aceita.
+9. Q: Registry entra na regra?
+   A: Sim, em job próprio após a validação, `packages: write` local, `--password-stdin`, nome minúsculo e `latest` só pela tag. Aceita.
+10. Q: Onde fica o processo de cortar a release?
+    A: Seção `CUTTING A RELEASE` em `core/ci-cd.md`, com os três atos, tag anotada e `git push origin`; `chore(release)` como exemplo em `commits-and-branches.md`. Aceita.
+11. Q: Tag cuja validação falha é imutável?
+    A: Não. Nada foi publicado; a tag é apagada e refeita. Depois da release, imutável. Aceita.
+12. Q: Qual versão este ciclo gera?
+    A: `2.1.0`, sem bump e sem tag, porque o ciclo está aberto (D123). **Correção do usuário:** a proposta inicial dizia `2.2.0`; a 2.1.0 continua aberta até pedido explícito de release.
+
+**Decisões**
+- D142: Reexecução do release consulta a release antes de criar, com três desfechos — não existe, cria; existe com todos os assets esperados, sai 0 sem tocar; existe como draft ou sem os assets, falha nomeando o que falta. Draft é publicado ou apagado por humano. `gh release create` desprotegido e action que cria-ou-atualiza são proibidos como step de publicação. — motivo: um `exit 0` otimista (Robin) publica release sem asset; um create puro (Consumed, pacote) quebra no rerun.
+- D143: Preflight de segredos antes do build: um step lê cada secret por `env:`, reporta cada ausente com `::error::Missing repository secret: <NAME>` e falha uma vez, nomeando todos. Segredo ausente é falha, nunca default; nenhum artefato é produzido sem assinatura ou com credencial de exemplo. — motivo: só o Fit.me fazia isso; nos outros a falta aparecia no meio do build.
+- D144: A release anexa os arquivos construídos e validados pelo job, com checksum gerado no mesmo build; `upload-artifact` é diagnóstico e mantém `retention-days`. As notas têm uma fonte por projeto (`--generate-notes` ou script), nunca à mão e nunca misturadas. — motivo: artifact expira em 7 dias e não é entrega; cinco projetos usam dois mecanismos de notas.
+- D145: A imagem do runner é parte do contrato de compatibilidade do artefato. Com binário ligado à libc da imagem, ela é fixada (`ubuntu-22.04`) com o motivo em comentário; `ubuntu-latest` só sem dependência. Trocar a imagem é mudança que afeta release e se verifica executando no alvo mais antigo. — motivo: o Robin precisa de glibc 2.35; `ubuntu-latest` mudaria o binário sem ninguém ver.
+- D146: Publicar imagem ou pacote é entrega, não validação: workflow próprio (`deploy.yml`) ou job com responsabilidade própria, depois da validação por `needs:`. `packages: write` só nesse job; login com `--password-stdin`; nome derivado de `github.repository` em minúsculas; tag imutável e `latest` movido só pela execução de tag. — motivo: só o Notifier tinha a receita, e ela não estava em lugar nenhum do núcleo.
+- D147: Corte da release em três atos: `chore(release): vX.Y.Z` no manifest, CI verde na `main` no commit de merge, e tag anotada com `git tag -a vX.Y.Z -m "chore(release): vX.Y.Z"`, publicada com `git push origin vX.Y.Z`. Proibido `--follow-tags`; tag nunca nasce em branch de tarefa; tag de validação falha é apagada e refeita; depois da release, imutável. — motivo: o processo vivia só neste Kickoff (D34/D44), que não é instalado; `--follow-tags` ignora tag leve e quebra `git describe --abbrev=0`.
+- D148: "A release roda a mesma validação do CI" aceita dois mecanismos e o projeto escolhe um: reproduzir os comandos do projeto chamando os scripts, ou exigir execução de CI concluída com sucesso para o commit da tag e falhar quando não existir. Reimplementar passos em YAML é proibido nos dois casos. — motivo: Notifier, Consumed e Fit.me duplicam o CI dentro do release, com deriva entre os dois.
+- D149: O exemplo de `CONTINUOUS DELIVERY` passa a chamar comando do projeto (`make release-check TAG=...`) e usa o YAML inline apenas para ilustrar `GITHUB_OUTPUT`. — motivo: o trecho atual ensina inline, contra o princípio de que CI chama scripts (`:8`).
+
+**Adiado**
+- Prova de validação no pacote (reexecutar × exigir CI verde) e concorrência com o merge — Rodada 2.
+- Critérios de aceitação, riscos e aprovação — Rodada 3.
+
+---
+
+## Rodada 2 — Prova de validação e ajuste do exemplo
+
+**Data:** 2026-12-08
+
+**Perguntas**
+13. Q: "A release roda a mesma validação do CI" significa reexecutar os comandos no job de release ou exigir que o CI já tenha passado?
+    A: Aceitar os dois mecanismos e deixar o projeto escolher; reimplementar os passos em YAML é proibido em qualquer caso. Aceita.
+14. Q: Qual mecanismo o pacote usa?
+    A: Prova por CI verde, com `gh run list --commit` e `actions: read`. Reexecutar `make lint` e `make test` exigiria instalar shellcheck, shfmt 3.14.1 e bats no job de release, colocando versão e sha256 do shfmt em dois arquivos — o que `:125` proíbe. Aceita.
+15. Q: A alternativa de `scripts/install-tools.sh` compartilhado por `ci.yml` e `release.yml` foi descartada?
+    A: Descartada neste ciclo. É conceitualmente correta, mas toca `ci.yml` e obriga replay com `act` (D70) para uma mudança de quatro linhas. Registrada como caminho se o `ci.yml` mudar por outro motivo.
+16. Q: Corrida entre a tag e o CI do merge?
+    A: O job falha com `not green (missing)` e o rerun é seguro porque a reexecução agora é idempotente (D142). Aceita.
+17. Q: O `release.yml` do pacote muda no exemplo inline?
+    A: Não. Ele já chama `sh tests/check-version.sh`; quem ensina inline é a regra (`:56-71`), corrigida por D149. Aceita.
+18. Q: Confirma os não-objetivos e a versão?
+    A: Sim: sem template distribuído, sem `actionlint` obrigatório, sem replay do release, sem changelog e sem bump — a 2.1.0 segue aberta.
+
+**Decisões**
+- Nenhuma decisão nova. D148 fica com o pacote usando prova por CI verde; o `ci.yml` não é tocado neste ciclo.
+
+**Adiado**
+- `scripts/install-tools.sh` compartilhado — reavaliar se o `ci.yml` mudar por outro motivo.
+- Migração dos cinco projetos — questão em aberto no SPEC.
+
+---
+
+## Rodada 3 — Confirmação
+
+**Data:** 2026-12-08
+
+**Perguntas**
+19. Q: Aprova o `docs/spec/SPEC.md` com R60–R68, AC-72–AC-81 e D142–D149?
+    A: Aprovado.
+
+**Decisões**
+- D150: O `SPEC.md` do ciclo v6 está aprovado; a implementação pode começar a partir dele. — motivo: confirmação explícita do usuário.
+
+**Adiado**
+- Implementação de `core/ci-cd.md`, `core/commits-and-branches.md`, `.github/workflows/release.yml` e `docs/human_guide/{en,pt-BR}/ci.md` — `lead`/`build`.
+- Tag `v2.1.0` — pendente de pedido explícito (D111, D123).
+
+---
+
+## Aprovação (v6)
+
+**Data:** 2026-12-08
+
+O usuário aprovou o texto integral das seis seções da regra e dos consertos, com uma correção: a versão. A proposta inicial era `v2.2.0`; o usuário manteve a `2.1.0` aberta. Status marcado como aprovado; kickoff do ciclo v6 encerrado.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo. Se o build precisar alterar `tests/check-version.sh`, `tests/release-notes.sh` ou qualquer teste existente, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Alterados: `core/ci-cd.md` (cinco seções existentes + `## CUTTING A RELEASE` + DoD + WHAT NOT TO DO), `core/commits-and-branches.md` (exemplo de `chore(release)`), `.github/workflows/release.yml` (`actions: read` e step de prova de CI verde), `docs/human_guide/{en,pt-BR}/ci.md` (seção de release).
+- Não alterados: `bin/aii`, `.ai-instructions.lock`, formato do lock, `ci.yml`, testes, `VERSION` (permanece `2.1.0`), nenhuma tag.
+- Verificação: `make lint`, `make test` e `make docs` verdes; YAML do `release.yml` válido e `actionlint` limpo quando disponível; o `release.yml` não é replayed (D71) e isso deve ser relatado, não omitido.
+- Proibido: editar teste existente sem autorização (D56); distribuir workflow no conjunto gerenciado; criar tag; afirmar que o `release.yml` foi verificado sem prova estática.
+
+## Premissas do ciclo v6
+
+- O commit da tag é o commit de merge na `main`, que já tem execução do `ci.yml`. — validar no primeiro release real.
+- `gh run list --workflow ci.yml --commit <sha>` aceita o nome do arquivo e filtra pelo SHA, com `actions: read`. — validar na implementação.
+- Nenhum dos cinco projetos usa `pull_request_target` nem caminho que pule o CI no merge. — validado por leitura dos workflows.
+- A tag anotada não muda o comportamento do `release.yml`, que dispara em qualquer `v*`. — já observado em D44.
+
+---
