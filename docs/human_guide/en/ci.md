@@ -93,7 +93,13 @@ docker image rm catthehacker/ubuntu:act-latest
 
 ## Release workflow
 
-`.github/workflows/release.yml` is outside the replay: it runs only on a `v*` tag, validates the tag against `VERSION`, and publishes a GitHub release with `GITHUB_TOKEN`. A local run has no real token and must not publish, so `make ci-local` never runs it.
+`.github/workflows/release.yml` runs only on a `v*` tag and stays out of the replay (D71): it publishes with `GITHUB_TOKEN`, which a local run does not have.
+
+The job runs in this order: it validates that the tag matches `VERSION`, requires a successful CI run for the same commit, and only then publishes the notes with `gh release create`.
+
+Re-running is safe: if the release already exists with everything it should contain, the job finishes green without touching it; if it exists as a draft or without one of the files, the job fails naming what is missing. A published release is immutable — fixing it means a new version and a new tag.
+
+Cutting the release is manual and has three acts: the `chore(release): vX.Y.Z` commit updating `VERSION`, a green CI on `main`, and an annotated tag published with `git push origin vX.Y.Z` (never `--follow-tags`). No tag is created without an explicit request.
 
 ## Differences from the hosted runner
 

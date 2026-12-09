@@ -93,7 +93,13 @@ docker image rm catthehacker/ubuntu:act-latest
 
 ## Workflow de release
 
-O `.github/workflows/release.yml` fica fora do replay: ele roda só em tag `v*`, valida a tag contra o `VERSION` e publica uma release no GitHub com `GITHUB_TOKEN`. Uma execução local não tem token real e não deve publicar, então o `make ci-local` nunca o executa.
+O `.github/workflows/release.yml` roda só em tag `v*` e fica fora do replay (D71): ele publica com `GITHUB_TOKEN` e uma execução local não tem token real.
+
+Ordem do job: valida que a tag corresponde ao `VERSION`, exige uma execução de CI concluída com sucesso para o mesmo commit, e só então publica as notas com `gh release create`.
+
+Reexecutar é seguro: se a release já existe com o que ela deve conter, o job termina verde sem tocar nela; se existe como draft ou sem algum arquivo, o job falha dizendo o que falta. Release publicada é imutável — para corrigir, uma versão nova e uma tag nova.
+
+O corte é manual e tem três atos: commit `chore(release): vX.Y.Z` atualizando o `VERSION`, CI verde na `main`, e tag anotada publicada com `git push origin vX.Y.Z` (nunca `--follow-tags`). Nenhuma tag é criada sem pedido explícito.
 
 ## Diferenças do runner hospedado
 
