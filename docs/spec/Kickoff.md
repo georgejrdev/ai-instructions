@@ -1045,3 +1045,329 @@ O usuário aprovou o `SPEC.md` ("Aprovar") sem ajustes após a Rodada 3. Status 
 **Impacto:** `core/figma.md` (104 linhas, ordem dos títulos preservada), `core/documentation.md` (teto agregado no layout, enum de fidelidade separado do enum de link, forma do inventário, DoD). `core/design.md` e `core/README.md` inalterados nesta emenda. `docs/spec/SPEC.md` recebeu D137–D141, AC-70 e AC-71. `make docs`, `make lint` e `make test` verdes (59/59) após a emenda.
 
 ---
+
+# Ciclo v6 — Regras de release
+
+## Pedido
+
+**Data:** 2026-12-08
+
+O usuário perguntou se o release com GitHub Actions que já funciona nos projetos Robin, Consumed e outros já era regra do `aii instructions`. A resposta foi "como regra escrita, quase toda; como artefato distribuído, não" — e a comparação dos cinco workflows mostrou que os mesmos cinco pontos foram resolvidos de cinco formas diferentes. Pedido: transformar a prática em regra, sem distribuir workflow.
+
+## Estado observado (fatos verificados)
+
+**No pacote**
+- `core/ci-cd.md` já cobre: trigger em tag `v*` (`:24-31`), validação da tag contra o manifest (`:54-71`), `contents: write` só no job (`:72-76`), imutabilidade (`:77`), `if-no-files-found: error` (`:78-86`), `gh release create` (`:87`), notas dos commits (`:88`), "a release roda a mesma validação do CI" (`:89`) e proibição de o agente criar tag sem pedido (`:90`).
+- Lacunas medidas: `:12` exige idempotência sem dar procedimento; `:152` manda listar segredos sem preflight; `:78-86` fala só de `upload-artifact`; `:119-134` fixa runtime e não a imagem do runner; `:16` nomeia `deploy.yml` sem regra de registry; o exemplo de `:56-71` mostra YAML inline e ensina o oposto de `:8`.
+- O processo de cortar release (commit `chore(release)`, tag anotada, `git push origin`) está só neste Kickoff (D34, D44) — documento não instalado em consumidor. `chore(release)` não aparece em `core/commits-and-branches.md`.
+- O `release.yml` do pacote valida a tag com `sh tests/check-version.sh` e publica, sem rodar lint/test: viola `:89`.
+- `tag_managed_files` instala `core/[^/]+\.md` e `languages/<mod>/INSTRUCTIONS.md`; workflow não é distribuído e `validate_lock_path` não o aceita.
+- `ci.yml` instala shellcheck, shfmt 3.14.1 (com sha256) e bats inline, em jobs separados; `make lint`, `make test` e `make docs` são as entradas únicas (R-não-funcional).
+
+**Nos cinco projetos (2026-12-08)**
+- Preflight de segredo: só o Fit.me falha com `::error::Missing repository secret` antes de compilar.
+- Rerun do publish: Robin sai 0 sem conferir assets; Fit.me falha em draft e em release sem os assets esperados, sai 0 quando estão lá; Consumed e pacote usam `gh release create` puro; Whatsapp-Wrapper usa `softprops/action-gh-release@v2`, que viola o pin por SHA de `:104`.
+- Assets e checksum: Robin publica `dist/*.tar.gz` + `.sha256`; Fit.me publica APK + `.sha256`; Consumed publica só o AppImage; Notifier publica só imagem.
+- Imagem de runner: Robin fixa `ubuntu-22.04` por glibc 2.35, com comentário; os outros usam `ubuntu-latest`.
+- Registry: só o Notifier publica (ghcr.io, `packages: write`, nome minúsculo via `tr`, `docker login --password-stdin`).
+- Notas: `--generate-notes` no Robin, Consumed e Notifier; script próprio no Fit.me e no pacote.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `core/ci-cd.md`, `core/commits-and-branches.md`, `.github/workflows/release.yml` e `docs/human_guide/{en,pt-BR}/ci.md` são implementados por `lead`/`build` a partir da spec aprovada. Nenhum teste existente é editado; se o build precisar, para e pede autorização (D56).
+
+---
+
+## Rodada 1 — Contrato da regra
+
+**Data:** 2026-12-08
+
+**Perguntas**
+1. Q: O release dos projetos já é regra do pacote?
+   A: Parcialmente. Trigger, validação da tag e imutabilidade são regra; rerun, preflight, asset, imagem do runner, registry e o corte da tag não são. Aceita como diagnóstico.
+2. Q: A regra ganha documento novo no núcleo?
+   A: Não. Entra em `core/ci-cd.md`, que já é dono do release; um dono por regra (D66). Aceita.
+3. Q: Distribuir um `release.yml` template no conjunto gerenciado?
+   A: Não. Precedente D69: a regra e o padrão documentado viajam; workflow não. Exigiria mudança no CLI e no lock. Aceita (opção C descartada).
+4. Q: Qual é o procedimento de reexecução?
+   A: Consultar antes de criar; três desfechos (cria, sai 0 com assets completos, falha em draft ou parcial); proibida action que cria-ou-atualiza. Aceita.
+5. Q: Preflight de segredos é obrigatório?
+   A: Sim, antes do build, com um `::error` por ausente, falha única e nenhum default. Aceita.
+6. Q: O que a release anexa?
+   A: Os arquivos validados pelo próprio job, com checksum; `upload-artifact` é diagnóstico, não entrega. Aceita.
+7. Q: As notas vêm de onde?
+   A: Uma fonte por projeto: `--generate-notes` ou script sobre os commits convencionais; nunca à mão, nunca misturadas. Aceita.
+8. Q: A imagem do runner vira regra?
+   A: Sim. É contrato de compatibilidade: pin com motivo em comentário quando o binário depende da libc; troca exige executar no alvo mais antigo. Aceita.
+9. Q: Registry entra na regra?
+   A: Sim, em job próprio após a validação, `packages: write` local, `--password-stdin`, nome minúsculo e `latest` só pela tag. Aceita.
+10. Q: Onde fica o processo de cortar a release?
+    A: Seção `CUTTING A RELEASE` em `core/ci-cd.md`, com os três atos, tag anotada e `git push origin`; `chore(release)` como exemplo em `commits-and-branches.md`. Aceita.
+11. Q: Tag cuja validação falha é imutável?
+    A: Não. Nada foi publicado; a tag é apagada e refeita. Depois da release, imutável. Aceita.
+12. Q: Qual versão este ciclo gera?
+    A: `2.1.0`, sem bump e sem tag, porque o ciclo está aberto (D123). **Correção do usuário:** a proposta inicial dizia `2.2.0`; a 2.1.0 continua aberta até pedido explícito de release.
+
+**Decisões**
+- D142: Reexecução do release consulta a release antes de criar, com três desfechos — não existe, cria; existe com todos os assets esperados, sai 0 sem tocar; existe como draft ou sem os assets, falha nomeando o que falta. Draft é publicado ou apagado por humano. `gh release create` desprotegido e action que cria-ou-atualiza são proibidos como step de publicação. — motivo: um `exit 0` otimista (Robin) publica release sem asset; um create puro (Consumed, pacote) quebra no rerun.
+- D143: Preflight de segredos antes do build: um step lê cada secret por `env:`, reporta cada ausente com `::error::Missing repository secret: <NAME>` e falha uma vez, nomeando todos. Segredo ausente é falha, nunca default; nenhum artefato é produzido sem assinatura ou com credencial de exemplo. — motivo: só o Fit.me fazia isso; nos outros a falta aparecia no meio do build.
+- D144: A release anexa os arquivos construídos e validados pelo job, com checksum gerado no mesmo build; `upload-artifact` é diagnóstico e mantém `retention-days`. As notas têm uma fonte por projeto (`--generate-notes` ou script), nunca à mão e nunca misturadas. — motivo: artifact expira em 7 dias e não é entrega; cinco projetos usam dois mecanismos de notas.
+- D145: A imagem do runner é parte do contrato de compatibilidade do artefato. Com binário ligado à libc da imagem, ela é fixada (`ubuntu-22.04`) com o motivo em comentário; `ubuntu-latest` só sem dependência. Trocar a imagem é mudança que afeta release e se verifica executando no alvo mais antigo. — motivo: o Robin precisa de glibc 2.35; `ubuntu-latest` mudaria o binário sem ninguém ver.
+- D146: Publicar imagem ou pacote é entrega, não validação: workflow próprio (`deploy.yml`) ou job com responsabilidade própria, depois da validação por `needs:`. `packages: write` só nesse job; login com `--password-stdin`; nome derivado de `github.repository` em minúsculas; tag imutável e `latest` movido só pela execução de tag. — motivo: só o Notifier tinha a receita, e ela não estava em lugar nenhum do núcleo.
+- D147: Corte da release em três atos: `chore(release): vX.Y.Z` no manifest, CI verde na `main` no commit de merge, e tag anotada com `git tag -a vX.Y.Z -m "chore(release): vX.Y.Z"`, publicada com `git push origin vX.Y.Z`. Proibido `--follow-tags`; tag nunca nasce em branch de tarefa; tag de validação falha é apagada e refeita; depois da release, imutável. — motivo: o processo vivia só neste Kickoff (D34/D44), que não é instalado; `--follow-tags` ignora tag leve e quebra `git describe --abbrev=0`.
+- D148: "A release roda a mesma validação do CI" aceita dois mecanismos e o projeto escolhe um: reproduzir os comandos do projeto chamando os scripts, ou exigir execução de CI concluída com sucesso para o commit da tag e falhar quando não existir. Reimplementar passos em YAML é proibido nos dois casos. — motivo: Notifier, Consumed e Fit.me duplicam o CI dentro do release, com deriva entre os dois.
+- D149: O exemplo de `CONTINUOUS DELIVERY` passa a chamar comando do projeto (`make release-check TAG=...`) e usa o YAML inline apenas para ilustrar `GITHUB_OUTPUT`. — motivo: o trecho atual ensina inline, contra o princípio de que CI chama scripts (`:8`).
+
+**Adiado**
+- Prova de validação no pacote (reexecutar × exigir CI verde) e concorrência com o merge — Rodada 2.
+- Critérios de aceitação, riscos e aprovação — Rodada 3.
+
+---
+
+## Rodada 2 — Prova de validação e ajuste do exemplo
+
+**Data:** 2026-12-08
+
+**Perguntas**
+13. Q: "A release roda a mesma validação do CI" significa reexecutar os comandos no job de release ou exigir que o CI já tenha passado?
+    A: Aceitar os dois mecanismos e deixar o projeto escolher; reimplementar os passos em YAML é proibido em qualquer caso. Aceita.
+14. Q: Qual mecanismo o pacote usa?
+    A: Prova por CI verde, com `gh run list --commit` e `actions: read`. Reexecutar `make lint` e `make test` exigiria instalar shellcheck, shfmt 3.14.1 e bats no job de release, colocando versão e sha256 do shfmt em dois arquivos — o que `:125` proíbe. Aceita.
+15. Q: A alternativa de `scripts/install-tools.sh` compartilhado por `ci.yml` e `release.yml` foi descartada?
+    A: Descartada neste ciclo. É conceitualmente correta, mas toca `ci.yml` e obriga replay com `act` (D70) para uma mudança de quatro linhas. Registrada como caminho se o `ci.yml` mudar por outro motivo.
+16. Q: Corrida entre a tag e o CI do merge?
+    A: O job falha com `not green (missing)` e o rerun é seguro porque a reexecução agora é idempotente (D142). Aceita.
+17. Q: O `release.yml` do pacote muda no exemplo inline?
+    A: Não. Ele já chama `sh tests/check-version.sh`; quem ensina inline é a regra (`:56-71`), corrigida por D149. Aceita.
+18. Q: Confirma os não-objetivos e a versão?
+    A: Sim: sem template distribuído, sem `actionlint` obrigatório, sem replay do release, sem changelog e sem bump — a 2.1.0 segue aberta.
+
+**Decisões**
+- Nenhuma decisão nova. D148 fica com o pacote usando prova por CI verde; o `ci.yml` não é tocado neste ciclo.
+
+**Adiado**
+- `scripts/install-tools.sh` compartilhado — reavaliar se o `ci.yml` mudar por outro motivo.
+- Migração dos cinco projetos — questão em aberto no SPEC.
+
+---
+
+## Rodada 3 — Confirmação
+
+**Data:** 2026-12-08
+
+**Perguntas**
+19. Q: Aprova o `docs/spec/SPEC.md` com R60–R68, AC-72–AC-81 e D142–D149?
+    A: Aprovado.
+
+**Decisões**
+- D150: O `SPEC.md` do ciclo v6 está aprovado; a implementação pode começar a partir dele. — motivo: confirmação explícita do usuário.
+
+**Adiado**
+- Implementação de `core/ci-cd.md`, `core/commits-and-branches.md`, `.github/workflows/release.yml` e `docs/human_guide/{en,pt-BR}/ci.md` — `lead`/`build`.
+- Tag `v2.1.0` — pendente de pedido explícito (D111, D123).
+
+---
+
+## Aprovação (v6)
+
+**Data:** 2026-12-08
+
+O usuário aprovou o texto integral das seis seções da regra e dos consertos, com uma correção: a versão. A proposta inicial era `v2.2.0`; o usuário manteve a `2.1.0` aberta. Status marcado como aprovado; kickoff do ciclo v6 encerrado.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo. Se o build precisar alterar `tests/check-version.sh`, `tests/release-notes.sh` ou qualquer teste existente, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Alterados: `core/ci-cd.md` (cinco seções existentes + `## CUTTING A RELEASE` + DoD + WHAT NOT TO DO), `core/commits-and-branches.md` (exemplo de `chore(release)`), `.github/workflows/release.yml` (`actions: read` e step de prova de CI verde), `docs/human_guide/{en,pt-BR}/ci.md` (seção de release).
+- Não alterados: `bin/aii`, `.ai-instructions.lock`, formato do lock, `ci.yml`, testes, `VERSION` (permanece `2.1.0`), nenhuma tag.
+- Verificação: `make lint`, `make test` e `make docs` verdes; YAML do `release.yml` válido e `actionlint` limpo quando disponível; o `release.yml` não é replayed (D71) e isso deve ser relatado, não omitido.
+- Proibido: editar teste existente sem autorização (D56); distribuir workflow no conjunto gerenciado; criar tag; afirmar que o `release.yml` foi verificado sem prova estática.
+
+## Premissas do ciclo v6
+
+- O commit da tag é o commit de merge na `main`, que já tem execução do `ci.yml`. — validar no primeiro release real.
+- `gh run list --workflow ci.yml --commit <sha>` aceita o nome do arquivo e filtra pelo SHA, com `actions: read`. — validar na implementação.
+- Nenhum dos cinco projetos usa `pull_request_target` nem caminho que pule o CI no merge. — validado por leitura dos workflows.
+- A tag anotada não muda o comportamento do `release.yml`, que dispara em qualquer `v*`. — já observado em D44.
+
+---
+
+# Ciclo v7 — Dependências explícitas
+
+## Pedido
+
+**Data:** 2026-12-09
+
+Ainda na versão 2.1.0 (tag pendente), debater dependências e criar — se não existir — regras para impedir dependências silenciosas e não declaradas, de forma extremamente explícita. O pedido não nomeia stack: vale para biblioteca, ferramenta de build, comando de sistema, serviço, imagem de container, action de CI, asset e ferramenta do agente.
+
+## Estado observado (fatos verificados no repositório)
+
+**Núcleo**
+- Nenhum documento é dono de "dependências". O tema aparece em pontos parciais: `core/ci-cd.md:38` (lockfile congelado no CI), `:101` (prova de validação do release), `:139` (cache por lockfile), `:144-152` (versão de runtime em fonte única), `:153-155` (imagem do runner e automação de dependências); `core/environment.md` (chaves de ambiente e segredos, não pacotes); `core/design.md:29-35` (inversão e injeção de dependência de objeto, não build/infra); `core/licensing.md:15` (licença de terceiro fica no próprio diretório ou manifesto); `core/figma.md:62` ("qualquer dependência que o código gerado sugere é decisão separada"); `core/commits-and-branches.md:27` (`build:` para dependências); `core/documentation.md:109` e `:111` (Stack e Prerequisites sem formato de versão).
+- Nenhuma regra define o que conta como dependência, onde cada uma é declarada, quando uma nova exige aprovação, nem o que é proibido.
+
+**O próprio pacote — exemplo vivo da lacuna**
+- `README.md:11` e `docs/human_guide/en/installation.md:6` declaram o runtime como `sh`, `git`, `sha256sum` e `diff`. `bin/aii` também invoca `mktemp` (`:9`), `sed` (`:59`, `:63`, `:187`, `:201`, `:221`, `:249`), `awk` (`:157`, `:179`, `:192`, `:210`, `:273`), `head` (`:59`, `:130`, `:187`), `paste` (`:249`) e `tr` (`:221`), além de utilitários de arquivo — nenhum declarado.
+- `bats`, `shellcheck` e `shfmt` são declarados sem versão. O `shfmt` 3.14.1 aparece pinado com sha256 apenas em `.github/workflows/ci.yml:30-33`; `bats` e `shellcheck` vêm de `apt-get install` sem versão (`:27`, `:47`).
+- `act` não tem piso de versão (D81) e a imagem `catthehacker/ubuntu:act-latest` é tag flutuante (`scripts/ci-local.sh:14`).
+- Ações de CI: apenas `actions/checkout` pinada por SHA completo (`ci.yml:23`, `:43`, `:57`).
+- Nada verifica declaração × uso: `make lint` pressupõe as ferramentas instaladas, `make docs` cobre paridade e links, e a suíte usa ferramentas reais do ambiente.
+
+**Versão**
+- `VERSION` = `2.1.0`; a tag `v2.1.0` continua pendente (D111, D123). Os ciclos v4, v5 e v6 entraram na 2.1.0 sem bump.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `core/dependencies.md` (se aprovado), `core/README.md`, documentos que passam a apontar para o dono, `README.md`, `docs/human_guide` e qualquer arquivo de declaração do próprio pacote são implementados por `lead`/`build` a partir da spec aprovada. Nenhum teste existente é editado; se o build precisar, para e pede autorização (D56).
+
+---
+
+## Rodada 1 — Contrato e fronteira
+
+**Data:** 2026-12-09
+
+**Perguntas**
+1. Q: Dono da regra — documento novo `core/dependencies.md`, seção em `core/ci-cd.md` ou regra espalhada?
+   A: Documento novo `core/dependencies.md`, com os demais apontando. Aceita.
+2. Q: Confirmar a lista fechada de nove classes?
+   A: Sim. Aceita.
+3. Q: "Declarada" exige rastreabilidade nos dois sentidos, declarar antes de usar e no mesmo change?
+   A: Sim. Aceita.
+4. Q: Inventário durável em `docs/dependencies.md` (inglês, fora da paridade), só fontes nativas, ou página em paridade no `human_guide`?
+   A: `docs/dependencies.md`, com a versão canônica no arquivo nativo. Aceita.
+5. Q: Gate para uso não declarado — parar antes de usar, aviso, ou declarar depois?
+   A: Parar antes de usar e declarar no mesmo change. Aceita.
+6. Q: Aprovação — toda dependência nova, só runtime, ou só major?
+   A: Toda dependência nova exige aprovação explícita antes da instalação; atualização dentro da faixa declarada não exige; `Approved-by` no corpo do commit. Aceita.
+7. Q: Transitivas — lockfile basta, inventário lista todas, ou invisíveis?
+   A: Lockfile é a declaração; inventário lista só as diretas; mudança de lockfile é revisada e licença incompatível bloqueia. Aceita.
+8. Q: Adotar a matriz de versão por classe (exata + lockfile; arquivo único de runtime; mínimo declarado ou pin com checksum; digest; SHA; endpoint versionado; origem do asset)?
+   A: Sim. Aceita.
+9. Q: Fonte única de versão lida por local e CI, com falha em divergência?
+   A: Sim. Aceita.
+10. Q: Verificação — só instrução, `make deps-check` no pacote, ou checker genérico distribuído?
+    A: `make deps-check` no pacote, não distribuído. Aceita.
+11. Q: Corrigir as lacunas do pacote neste ciclo, com a imagem do `act` declarada flutuante?
+    A: Sim, correção completa com a ressalva aceita. Aceita.
+12. Q: Manter `2.1.0`, sem bump e sem tag, e confirmar os não-objetivos?
+    A: Sim, lista inteira. Aceita.
+
+**Decisões**
+- D151: `core/dependencies.md` é o dono único da regra de dependências; `core/README.md` o indexa e os documentos que tocam o tema apontam para ele sem repetir a regra. — motivo: um dono por regra (D66); o tema atravessa build, runtime, CI, ambiente, licença e assets, e nenhum documento atual é o lugar natural.
+- D152: A lista de dependências é fechada em nove classes: (1) biblioteca/pacote direto; (2) linguagem, runtime e build tool; (3) comando de sistema/utilitário de SO usado por script, Makefile ou CLI; (4) serviço/infraestrutura; (5) imagem de container/base e de runner; (6) action de CI; (7) serviço externo/rede; (8) asset com licença; (9) ferramenta do agente. Chaves de ambiente e segredos ficam fora: são contrato (D57) e pertencem a `environment.md`. — motivo: cada classe tem uma forma nativa diferente de declaração; "dependência" aberta impediria dizer "não está declarado".
+- D153: "Declarada" exige rastreabilidade bidirecional — todo uso aponta para uma entrada no inventário e para uma declaração nativa; toda entrada aponta para um uso real —, com declaração antes do primeiro uso e no mesmo change; remover o uso remove a entrada. Órfão em qualquer lado é defeito. — motivo: é o teste objetivo da regra; sem os dois sentidos, o inventário vira lista decorativa ou o uso fica invisível.
+- D154: O inventário é `docs/dependencies.md`, um arquivo em inglês, fora da paridade `en`/`pt-BR`, obrigatório quando o projeto tem qualquer dependência; a versão canônica continua no arquivo nativo e o inventário aponta para chave e caminho. `docs/human_guide/<lang>/installation.md` resume e linka. — motivo: "extremamente explícito" exige um lugar único de auditoria; a paridade duplicaria um registro técnico e já existe para o conteúdo humano.
+- D155: O uso de algo não declarado é gate: o agente para antes de usar e declara no mesmo change. "Está instalado na máquina", "funciona sem declarar" e "depois eu documento" não são permissão; o change está incompleto até a declaração existir. — motivo: é o coração do pedido; declarar depois é exatamente a dependência silenciosa que se quer eliminar.
+- D156: Toda dependência nova, de qualquer classe, exige "sim" explícito do usuário **antes** da instalação; o registro é `Approved-by: <nome>, <data>` no corpo do commit e a data na entrada do inventário. Atualização dentro da faixa já declarada não exige aprovação, mas é `build:` e entra no mesmo change; mudar a faixa (major) ou remover algo que é contrato exige, e mudança de contrato segue D58. — motivo: a regra global do ambiente já diz "não adicione dependência sem perguntar"; ela precisa existir no pacote e valer para qualquer classe, não só biblioteca.
+- D157: O lockfile é a declaração das dependências transitivas; o inventário lista apenas as diretas. Toda mudança de lockfile é revisada, e uma transitiva nova com licença incompatível bloqueia o change. — motivo: enumerar centenas de transitivas duplica o lockfile e apodrece; ignorar o lockfile é o silêncio.
+- D158: Política de versão por classe: biblioteca com versão exata e lockfile (faixa só em biblioteca publicada, justificada); runtime/toolchain em arquivo único com versão exata; comando de sistema com versão mínima declarada e checada, ou instalação pinada com checksum; imagem de container por digest, com a tag em comentário; action por SHA completo com a versão em comentário; serviço externo por endpoint/contrato versionado; asset com origem, versão/commit e licença. — motivo: cada classe flutua de um jeito; `latest`, `*`, `^` e `apt-get install` sem versão são as quatro formas de dependência silenciosa a proibir.
+- D159: A versão é declarada uma única vez e lida por local e CI; nenhuma versão é repetida em YAML, README ou script, e divergência entre instalado e declarado é falha, não aviso. — motivo: hoje o `shfmt` 3.14.1 existe só no `ci.yml` e o desenvolvedor usa o que estiver na máquina; há duas verdades e nenhuma é a do desenvolvedor.
+- D160: O pacote ganha `make deps-check`, que valida o próprio inventário; o script não é distribuído aos consumidores, que recebem a regra e a Definition of Done. Sem comando novo no `aii`. — motivo: "extremamente explícito" pede dente, mas um checker genérico de stack arbitrária vira projeto paralelo e arquivo gerenciado novo (precedente D72).
+- D161: O pacote corrige as próprias declarações neste ciclo: inventário em `docs/dependencies.md`, utilitários de runtime completos, arquivo único de versões lido pelo `ci.yml`, `make deps-check` e testes do checker. A imagem `catthehacker/ubuntu:act-latest` continua flutuante, **declarada como flutuante por decisão**, porque pinar por digest obrigaria a editar `tests/ci-local.bats:100` (D56) e `ACT_IMAGE` já é o override. — motivo: uma regra que o pacote viola perde autoridade (D106); declarar a flutuação é diferente de escondê-la.
+- D162: A entrega permanece em `2.1.0`, sem bump e sem tag. Não-objetivos: SBOM; scanner de CVE ou de licença; configurar Dependabot/Renovate no pacote; vendorizar dependências; registry privado; comando novo no `aii`; mudança no formato do lock; distribuir o checker; migrar consumidores em massa; pinar a imagem do `act` por digest; bump para 2.2.0. — motivo: a versão segue aberta (D111, D123) e as portas adjacentes diluem o ciclo.
+
+**Adiado**
+- Esquema exato do inventário, matriz classe → declaração nativa, formato do arquivo único de versões do pacote, ciclo de vida (adicionar/atualizar/remover/depreciar), licença e rede por entrada, ferramentas do agente, assets × `TOKENS.md`, layout de `docs/` e fronteira de implementação — Rodada 2.
+- Critérios de aceitação, riscos, premissas e aprovação — Rodada 3.
+
+---
+
+## Rodada 2 — Procedimento, inventário e verificação
+
+**Data:** 2026-12-09
+
+**Perguntas**
+13. Q: Confirmar as oito colunas do inventário, sem coluna de versão?
+    A: Sim. Aceita.
+14. Q: `Scope` em lista e `Network` em valor único?
+    A: Sim, com `Network` declarando o pior caso. Aceita.
+15. Q: Ciclo de vida sem estado `deprecated`?
+    A: Sim. Aceita.
+16. Q: Licença obrigatória com `n/a (OS-provided)` e `n/a (not redistributed)`?
+    A: Sim. Aceita.
+17. Q: `tools.txt` como fonte única do pacote, com `scripts/install-tools.sh` e `make deps-check`?
+    A: Sim. Aceita.
+18. Q: `make deps-check` com as cinco asserções, offline e sem Docker?
+    A: Sim. Aceita.
+19. Q: Inventário como registro único de ferramentas do agente e assets; MCP fora do repositório?
+    A: Sim. Aceita.
+20. Q: `documentation.md` permite `docs/dependencies.md`; o `aii` não instala; convergência no próximo toque?
+    A: Sim. Aceita.
+21. Q: Declarar cada utilitário do pacote por nome?
+    A: Sim, com a nota de provedor do SO. Aceita.
+22. Q: Confirmar DoD e proibições, com o item de anúncio antes da instalação?
+    A: Sim. Aceita.
+
+**Decisões**
+- D163: O inventário tem oito colunas — `Name`, `Class`, `Scope`, `Declared in`, `Purpose`, `License`, `Network`, `Approved` —, uma linha por dependência direta, ordenada por classe e nome. Sem coluna de versão: `Declared in` aponta arquivo e chave. A coluna `Approved` aceita `pre-existing` na auditoria inicial e, fora dela, `<data> <nome>`. — motivo: a versão duplicada é a primeira coisa que diverge; `Declared in` é verificável pelo checker.
+- D164: `Scope` é lista separada por vírgula quando a dependência serve a mais de um papel (`runtime`, `build`, `test`, `ci`, `dev`); `Network` é valor único e declara o pior caso (`runtime` > `install` > `none`). — motivo: esconder que `git` é runtime e ferramenta de desenvolvimento é a omissão que a regra existe para impedir.
+- D165: Não existe estado `deprecated` no inventário: adicionar é entrada + declaração nativa + aprovação no mesmo commit; atualizar dentro da faixa é o mesmo commit sem aprovação; remover apaga entrada e declaração nativa no mesmo commit, com `build(deps): remove X`. — motivo: um estado intermediário vira linha morta; a intenção de remover vive no commit ou na issue.
+- D166: `License` é obrigatória em toda linha, com SPDX real para biblioteca e asset e `n/a (OS-provided)` ou `n/a (not redistributed)` quando aplicável; fonte e ícone redistribuídos exigem também origem e arquivo de licença (D130, D140). — motivo: licença vazia é a pergunta que ninguém fez; `n/a` nomeado é resposta auditável.
+- D167: O pacote tem `tools.txt` na raiz no formato `nome <versão-mínima> [url sha256]`; `scripts/install-tools.sh` o lê e instala o que o projeto instala; `make deps-check` compara o instalado com o declarado. `bats`, `shellcheck` e `shfmt` entram nele; `act` e Docker ficam no inventário como opcionais checados só quando presentes. — motivo: é o único formato que carrega versão e checksum juntos; `.tool-versions` não tem onde guardar sha256 e a tabela Markdown não é fonte de máquina.
+- D168: `make deps-check` verifica, offline e sem Docker: inventário presente e com as oito colunas; todo executável citado em `bin/`, `scripts/` e `Makefile` declarado; toda ferramenta de `tools.txt` instalada e na versão; nenhum `@vN` de terceiro ou `:latest` sem marca `allow-floating`; todo `Declared in` resolvendo para arquivo e chave. O alvo roda no CI no job `Lint`, depois da instalação das ferramentas, e falha nomeando arquivo e linha. — motivo: é o máximo verificável sem inventar semântica de stack; CVE, licença e comportamento seriam outro produto.
+- D169: O inventário é o registro único também para ferramentas do agente e assets com licença; `TOKENS.md` e `licensing.md` apontam para ele. Ferramenta do agente é sempre `Scope: dev` e opcional; configuração de MCP fica fora do repositório e nunca versionada com token. — motivo: evita uma segunda lista de licenças e transforma "tem MCP?" em dependência declarada.
+- D170: `core/documentation.md` passa a permitir `docs/dependencies.md` (arquivo, inglês, fora da paridade) no layout e na DoD; o `aii` não instala o arquivo; cada consumidor cria o seu no próximo toque material, sem migração em massa. — motivo: o arquivo é do projeto; instalá-lo exigiria mudar o CLI e o lock.
+- D171: Os utilitários do pacote são declarados por nome — `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, `mv` —, com a nota de que vêm do SO (POSIX/coreutils/util-linux). — motivo: "utilitários POSIX" não diz a quem usa Alpine ou BusyBox que `awk` e `sed` são exigidos.
+- D172: A DoD exige inventário atualizado, declaração nativa no mesmo change, aprovação registrada, versão da fonte única, `deps-check` verde, `human_guide` linkando o inventário e licença/origem do asset registradas; o item de anúncio ao usuário **antes** da instalação entra na DoD. Proibições: instalar antes de aprovar; declarar depois de usar; repetir versão em dois lugares; faixa aberta em runtime; transitiva fora do lockfile; ferramenta do agente como requisito; `latest`/`@vN`/`apt-get` sem versão sem desvio aprovado. — motivo: a DoD é o que o agente lê antes de encerrar; sem o anúncio, a porta da instalação silenciosa fica aberta.
+- D173: Para consumidores, a fonte única de versão é o arquivo nativo da stack (`.nvmrc`, `.python-version`, `.tool-versions`, `global.json`); `tools.txt` é a implementação do pacote, que não tem manifesto de linguagem. — motivo: a regra não inventa formato onde o ecossistema já tem um; o pacote é a exceção declarada.
+- D174: Matriz de declaração nativa por classe: (1) biblioteca → manifesto + lockfile; (2) runtime/toolchain → arquivo único da stack; (3) comando de sistema → `tools.txt` do projeto ou lista de pré-requisitos verificada; (4) serviço → compose/`Dockerfile`/config + inventário; (5) imagem → `Dockerfile`/workflow por digest + inventário; (6) action → workflow por SHA + inventário; (7) serviço externo → inventário + endpoint versionado; (8) asset → inventário com SPDX e origem + arquivo de licença; (9) ferramenta do agente → inventário, `Scope: dev`. — motivo: consolida D152, D158, D163 e D167 numa regra única; cada classe tem exatamente uma declaração canônica e o inventário aponta para ela.
+
+**Adiado**
+- Requisitos, critérios de aceitação, riscos, premissas e aprovação — Rodada 3.
+
+---
+
+## Rodada 3 — Confirmação
+
+**Data:** 2026-12-09
+
+**Perguntas**
+23. Q: Aprova o `docs/spec/SPEC.md` completo, com R69–R87, AC-82–AC-100 e D151–D174?
+    A: Aprovado.
+24. Q: Confirma os riscos e as questões em aberto como estão registrados?
+    A: Sim.
+25. Q: Confirma a entrega em `2.1.0`, sem bump e sem tag `v2.1.0`?
+    A: Sim.
+26. Q: Confirma que nenhum teste existente é editado; se o build precisar, para e pede autorização (D56)?
+    A: Sim.
+27. Q: Confirma a fronteira de execução — arquivos alterados, não alterados, verificação e proibições?
+    A: Sim.
+28. Q: Autoriza o handoff para `lead`/`build` a partir da spec aprovada?
+    A: Sim.
+
+**Decisões**
+- D175: O `SPEC.md` do ciclo v7 está aprovado; a implementação pode começar a partir dele. — motivo: confirmação explícita do usuário sobre o texto integral, incluindo requisitos, critérios de aceitação, riscos e questões em aberto.
+
+**Adiado**
+- Implementação de `core/dependencies.md`, `core/README.md`, `core/documentation.md`, `core/ci-cd.md`, `core/licensing.md`, `core/environment.md`, `core/design.md`, `core/figma.md`, `docs/dependencies.md`, `tools.txt`, `scripts/install-tools.sh`, `scripts/deps-check.sh`, `Makefile`, `.github/workflows/ci.yml`, `README.md`, `docs/human_guide/{en,pt-BR}/installation.md` e `tests/dependencies.bats` — `lead`/`build`.
+- Piso mínimo real de `bats` e `shellcheck` em `tools.txt` — decisão do build na implementação.
+- Tag `v2.1.0` — pendente de pedido explícito (D111, D123).
+
+---
+
+## Aprovação (v7)
+
+**Data:** 2026-12-09
+
+O usuário aprovou o texto integral da regra de dependências explícitas: dono único, nove classes, rastreabilidade bidirecional, gate, aprovação prévia, ciclo de vida, licença, política de versão, transitivas, fonte única, checker, inventário do pacote, utilitários por nome e DoD. A entrega permanece em `2.1.0`, sem bump e sem tag. Status marcado como aprovado; kickoff do ciclo v7 encerrado.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo. O único arquivo de teste novo é `tests/dependencies.bats`. Se o build precisar alterar qualquer teste existente, incluindo `tests/ci-local.bats`, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Criados: `core/dependencies.md`, `docs/dependencies.md`, `tools.txt`, `scripts/install-tools.sh`, `scripts/deps-check.sh`, `tests/dependencies.bats`.
+- Alterados: `core/README.md`, `core/documentation.md`, `core/ci-cd.md`, `core/licensing.md`, `core/environment.md`, `core/design.md`, `core/figma.md`, `Makefile`, `.github/workflows/ci.yml`, `README.md`, `docs/human_guide/{en,pt-BR}/installation.md`.
+- Não alterados: `bin/aii`, `.ai-instructions.lock`, formato do lock, `VERSION` (permanece `2.1.0`), nenhuma tag, nenhum teste existente.
+- Verificação: `make lint`, `make test`, `make docs` e `make deps-check` verdes; YAML do `ci.yml` válido e `actionlint` limpo quando disponível; a imagem `catthehacker/ubuntu:act-latest` permanece flutuante e declarada com `allow-floating`; nenhum pull nem execução de Docker no `deps-check`.
+- Proibido: editar teste existente sem autorização (D56); instalar dependência sem aprovação; declarar depois de usar; repetir versão em dois lugares; pinar a imagem do `act` por digest neste ciclo; criar tag; mudar `bin/aii` ou o lock; distribuir `tools.txt`, `install-tools.sh` ou `deps-check.sh`.
+
+## Premissas do ciclo v7
+
+- `bats` e `shellcheck` aceitam comparação de versão mínima; o piso real é fixado no build e registrado em `tools.txt`. — validar na implementação.
+- `shfmt` continua instalado por URL e sha256, agora declarado em `tools.txt` em vez do YAML. — validar no CI.
+- O `docs-check` continua sem validar os links de `docs/dependencies.md`; `Declared in` é verificado pelo `deps-check`. — limitação registrada.
+- A imagem `act-latest` continua sendo o padrão e o `tests/ci-local.bats:100` não é editado. — confirmado por D161.
+- Consumidores adotam o inventário no próximo toque material, sem migração em massa. — confirmado por D170.
+- Nenhum scanner de CVE, licença ou SBOM é executado pela regra; licença é declaração, não verificação automática. — confirmado por D162.
+
+---

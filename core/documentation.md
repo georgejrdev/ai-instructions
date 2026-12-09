@@ -11,6 +11,7 @@ docs/
 │   ├── TOKENS.md          # tokens for the active visual reference
 │   └── assets/
 │       └── fidelity/      # one 1x contact sheet per slice, at most 500 KB
+├── dependencies.md        # dependency inventory, English, outside the parity
 ├── human_guide/
 │   ├── assets/            # shared images and diagrams, language-neutral
 │   ├── en/
@@ -29,6 +30,7 @@ docs/
 - Obligatory: `docs/design/DESIGN.md` and `docs/human_guide/{en,pt-BR}/`, each with a `README.md`.
 - `docs/spec/` exists only after a kickoff. It holds the agreed specification and the append-only decision log.
 - `docs/design/TOKENS.md` is required whenever a visual reference is active; it is a file, not a folder, and it is outside the `en`/`pt-BR` parity.
+- `docs/dependencies.md` is the dependency inventory. It is English and outside the `en`/`pt-BR` parity, and it is mandatory when the project has any dependency; its shape is owned by [dependencies.md](./dependencies.md). The CLI does not install it: each consumer creates its own in the next material change, without a mass migration.
 - Fidelity evidence is at most one 1x contact sheet per slice under `docs/design/assets/fidelity/`, capped at 500 KB per file and 2 MB in total for the repository.
 - This layout is owned here; how a visual reference is consumed — extraction, tokens, evidence, deviation — is owned by [figma.md](./figma.md).
 - No other subfolder under `docs/` without an explicit request.
@@ -245,6 +247,7 @@ A documentation change is done only when:
 - [ ] `docs/design/DESIGN.md` exists with the `## Figma` section before `## Decisions`.
 - [ ] Every Figma link provided so far is registered, with no link removed.
 - [ ] Visual fidelity: the active reference has `docs/design/TOKENS.md` and a frame inventory in the shape owned by [figma.md](./figma.md).
+- [ ] The dependency inventory `docs/dependencies.md` exists when the project has a dependency, in the shape owned by [dependencies.md](./dependencies.md).
 - [ ] `docs/human_guide/en/` and `docs/human_guide/pt-BR/` both exist, each with a `README.md`.
 - [ ] Every file has a counterpart with the same relative path in the other language.
 - [ ] Headings, commands, and code blocks are equivalent on both sides.

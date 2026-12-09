@@ -8,7 +8,7 @@ English | [Português](docs/human_guide/pt-BR/README.md)
 
 ## Installation
 
-Prerequisites: Linux, a POSIX `sh`, and `git`, `sha256sum`, and `diff` on `PATH`. `bats`, `shellcheck`, and `shfmt` are needed only to run this pack's own tests and lint; Docker and `act` are optional, only for `make ci-local`.
+Prerequisites: Linux and the runtime utilities provided by the operating system on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`. `bats`, `shellcheck`, and `shfmt` are needed only to run this pack's own tests and lint; Docker and `act` are optional, only for `make ci-local`. The full list, with licenses and scopes, is in [docs/dependencies.md](docs/dependencies.md).
 
 Latest release: [github.com/georgejrdev/ai-instructions/releases/latest](https://github.com/georgejrdev/ai-instructions/releases/latest).
 
@@ -35,9 +35,8 @@ Longer instructions, including updating a repository: [Installation](docs/human_
 ## Stack
 
 - Linux only.
-- POSIX `sh`.
-- Runtime dependencies: `git`, `sha256sum`, and `diff`.
-- Development dependencies: `bats`, `shellcheck`, and `shfmt`, used by `make test` and `make lint`.
+- Runtime utilities, provided by the operating system (POSIX, coreutils, util-linux): `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`. The CLI also uses `basename`, `cmp`, `date`, `dirname`, `find`, `grep`, `readlink`, `sort`, `tail`, and `wc` from the same packages.
+- Build and test tools: `make`, `bats`, `shellcheck`, and `shfmt`, used by `make test`, `make lint`, and `make deps-check`.
 - Optional: Docker and `act`, used only by `make ci-local`.
 
 ## Contributing
@@ -45,7 +44,7 @@ Longer instructions, including updating a repository: [Installation](docs/human_
 ### Prerequisites
 
 - Linux, `git`, and a POSIX `sh`.
-- `bats`, `shellcheck`, and `shfmt` to run the tests and the lint.
+- `make`, `bats`, `shellcheck`, and `shfmt` to run the tests, the lint, and the dependency check.
 - Docker and `act` are optional, only for `make ci-local`.
 - Read [core/README.md](core/README.md) first.
 
@@ -62,4 +61,5 @@ Longer instructions, including updating a repository: [Installation](docs/human_
 - [Installation](docs/human_guide/en/installation.md)
 - [Usage](docs/human_guide/en/usage.md)
 - [CI](docs/human_guide/en/ci.md)
+- [Dependency inventory](docs/dependencies.md)
 - [AI instructions](core/README.md)

@@ -3,9 +3,10 @@
 ## Requirements
 
 - Linux.
-- A POSIX `sh`, `git`, `sha256sum`, and `diff` on `PATH`.
+- The runtime utilities provided by the operating system (POSIX, coreutils, util-linux) on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`.
 - A local clone of the pack. `diff` and `promote` read the installed version from that clone.
-- `bats`, `shellcheck`, and `shfmt` only to develop the pack itself.
+- `make`, `bats`, `shellcheck`, and `shfmt` only to develop the pack itself.
+- The full list, with licenses and scopes, is in the [dependency inventory](../../dependencies.md).
 
 ## Bootstrap
 

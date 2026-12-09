@@ -59,7 +59,7 @@ Motion, focus and keyboard behaviour, and Dynamic Type are *should*, not part of
 - No UI is written before `docs/design/TOKENS.md` exists for the active reference.
 - The inventory lists every frame of the file, each marked `in scope` or `out of scope`.
 - Each screen is implemented with the frame export open. Implementing from memory is forbidden.
-- Before the first call that carries the token, and before any write outside `docs/design/`, state the exact command, the destination path, and the bytes written, and proceed only after the user approves. Generated `get_design_context` code is a reference at most: never pasted into the repository, and any dependency it suggests is a separate decision.
+- Before the first call that carries the token, and before any write outside `docs/design/`, state the exact command, the destination path, and the bytes written, and proceed only after the user approves. Generated `get_design_context` code is a reference at most: never pasted into the repository, and any dependency it suggests follows [dependencies.md](./dependencies.md).
 
 ## EVIDENCE
 - The frame inventory shape is owned by the `## DESIGN.MD` section of [documentation.md](./documentation.md). This section owns the status semantics, the durable measurement, the cap, the demo data, and the user confirmation.
