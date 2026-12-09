@@ -33,6 +33,7 @@ function process(order):
 - Composition happens at the edge: `main`, a factory, or the framework configuration.
 - Forbidden as a way to obtain a dependency: service locator, static singleton, global mutable state, and `new` of a collaborator inside business logic.
 - The proof is the test: the unit is testable without network, database, filesystem, or wall clock.
+- This section covers object dependencies only. A build, runtime, CI, or asset dependency — anything the project installs or pins — is declared in [dependencies.md](./dependencies.md).
 
 ## COMPLEX TYPES INSTEAD OF PRIMITIVES
 - A domain concept is a type, not a primitive. `Email`, `Document`, `Money`, `Period`, `OrderId`, and `Phone` are types.

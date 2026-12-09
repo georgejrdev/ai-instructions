@@ -1,4 +1,4 @@
-.PHONY: test lint docs ci-local check-version
+.PHONY: test lint docs deps-check ci-local check-version
 
 test:
 	bats tests/
@@ -9,6 +9,9 @@ lint:
 
 docs:
 	sh tests/docs-check.sh
+
+deps-check:
+	sh scripts/deps-check.sh
 
 ci-local:
 	./scripts/ci-local.sh

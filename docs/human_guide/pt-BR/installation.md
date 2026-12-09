@@ -3,9 +3,10 @@
 ## Requisitos
 
 - Linux.
-- Um `sh` POSIX, `git`, `sha256sum` e `diff` no `PATH`.
+- Os utilitários de runtime fornecidos pelo sistema operacional (POSIX, coreutils, util-linux) no `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp` e `mv`.
 - Um clone local do pacote. `diff` e `promote` leem a versão instalada desse clone.
-- `bats`, `shellcheck` e `shfmt` apenas para desenvolver o próprio pacote.
+- `make`, `bats`, `shellcheck` e `shfmt` apenas para desenvolver o próprio pacote.
+- A lista completa, com licenças e escopos, está no [inventário de dependências](../../dependencies.md).
 
 ## Bootstrap
 

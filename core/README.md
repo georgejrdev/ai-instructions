@@ -9,6 +9,7 @@ These are the rules AI agents must follow in this repository.
 - [Design](./design.md) — early return, SOLID with a negotiated exception, dependency inversion and injection, and complex types instead of primitives.
 - [Figma and visual reference](./figma.md) — the reference as a contract, the closed extraction list, `docs/design/TOKENS.md`, work order, frame evidence, deviations, and omissions.
 - [Documentation](./documentation.md) — `docs/design`, `docs/human_guide`, `docs/spec`, `DESIGN.md`, the root README model and rules, and mandatory translation parity.
+- [Dependencies](./dependencies.md) — the nine classes, the native declaration matrix, `docs/dependencies.md`, the gate, approval, version policy, transitive dependencies, single source, and the checker.
 - [Environment and secrets](./environment.md) — `.env`, `.env.example`, rotation, and CI secrets.
 - [Licensing](./licensing.md) — AGPL-3.0-or-later, the `LICENSE` file, the README notice, and manifest metadata.
 - [CI/CD](./ci-cd.md) — GitHub Actions workflows, required CI gate, local replay with `act`, tag-based releases, permissions, security, and definition of done.

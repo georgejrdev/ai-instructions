@@ -35,7 +35,7 @@ These rules apply to every file under `.github/workflows` and to every change th
 
 ## CONTINUOUS INTEGRATION (THE REQUIRED GATE)
 The CI workflow runs, in this order, stopping at the first failure:
-1. **Install with a frozen lockfile** — `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `cargo build --locked`, `pip install -r requirements.txt --require-hashes`. A pipeline that resolves dependencies freely is not reproducible.
+1. **Install with a frozen lockfile** — `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `cargo build --locked`, `pip install -r requirements.txt --require-hashes`. A pipeline that resolves dependencies freely is not reproducible. The direct dependencies and the lockfile are owned by [dependencies.md](./dependencies.md).
 2. **Lint** — the project's linter script.
 3. **Format check** — verify only, never rewrite files in CI (`prettier --check`, `ruff format --check`, `gofmt -l`).
 4. **Type check** — when the stack has a type checker or a compile step that validates contracts.
@@ -136,7 +136,7 @@ Additional rules:
   ```
   Release and deploy workflows use `cancel-in-progress: false`, so a deployment in progress is never interrupted.
 - Every job declares `timeout-minutes`. A hung runner must fail, not consume the queue.
-- Caching is keyed on the lockfile (`hashFiles('**/package-lock.json')`, `Cargo.lock`, etc.), never on the source tree, so a cache hit means "same dependencies".
+- Caching is keyed on the lockfile (`hashFiles('**/package-lock.json')`, `Cargo.lock`, etc.), never on the source tree, so a cache hit means "same dependencies". See [dependencies.md](./dependencies.md).
 - A build matrix exists only to cover combinations the project actually supports. Do not multiply jobs for environments nobody uses.
 - Matrix jobs use `fail-fast: true`, so one broken combination cancels the rest.
 - Flakiness is root-caused, not retried. `sleep`, blind retries, and `continue-on-error` are forbidden as a way to make a run pass (see core/written-tests.md, FLAKY TESTS).
@@ -148,7 +148,7 @@ Additional rules:
       node-version-file: .nvmrc
       cache: npm
   ```
-  When the chosen file is one the setup action cannot parse (e.g., `.tool-versions`), extract the version in a step and pass it as an output, so the version still lives in exactly one file.
+  When the chosen file is one the setup action cannot parse (e.g., `.tool-versions`), extract the version in a step and pass it as an output, so the version still lives in exactly one file. The single source and the version policy are owned by [dependencies.md](./dependencies.md).
 - When the version must appear literally, it must match the file and be updated in the same change.
 - The runner image is part of the artifact's compatibility contract. When the binary links against the image's C library, pin the image (`runs-on: ubuntu-22.04`) and record the reason in a comment in the file; `ubuntu-latest` is allowed only when the artifact does not depend on it.
 - Changing the image of a release job is a release-affecting change: verify it by producing the artifact and running it on the oldest supported target, not by "CI is green".
