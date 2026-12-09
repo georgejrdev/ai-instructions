@@ -830,3 +830,218 @@ O usuário aprovou o `SPEC.md` ("aprovo") sem ajustes após a Rodada 3. Status m
 - **Não verificado por ferramenta:** ordem de títulos `en`/`pt-BR` (conferida por leitura; `docs-check` só compara arquivos e links) e `<img src>`/badges (D109).
 - **Commit:** branch `docs/root-readme-model`, dois commits — `docs(spec): define the root README model` e `docs: apply the root README model`.
 - **Pendente:** tag `v2.1.0` e `release.yml` (D111).
+
+---
+
+# Ciclo v5 — Fidelidade à referência visual (Figma)
+
+## Pedido
+
+**Data:** 2026-12-08
+
+O usuário apresentou a conversa de outro projeto (Fit.me, Android/Compose) em que o agente recebeu um arquivo do Figma e implementou um app visualmente diferente: fonte Roboto em vez de Source Serif 4, paleta verde inventada que não existe no arquivo, ícones `Filled` em vez de `Outlined`, bordas e raios aproximados, barra superior inventada em vez da navbar inferior dos frames. O arquivo sempre esteve legível; faltou um passo de fidelidade visual no processo. Pedido literal: "definir regras para evitar que esse problema volte a acontecer, para que, quando eu passe um figma de referência, ele seja seguido à risca".
+
+O alvo não é o app do Fit.me: é o pacote de instruções, para valer em todo repositório consumidor. É um ciclo novo (v5) sobre a spec existente, não um projeto do zero.
+
+## Estado observado (fatos verificados)
+
+**Repositório**
+- `VERSION` = `2.1.0`, sem tag `v2.1.0` (D111). A regra pode entrar na 2.1.0 sem antecipar release.
+- Um `core/*.md` novo entra no conjunto gerenciado sem mudança no CLI (`tag_managed_files` instala `core/[^/]+\.md`; `validate_lock_path` aceita o formato).
+- `tests/docs-check.sh` resolve todo link relativo **a partir de `core/`** em todos os `core/*.md` exceto `LICENSE.md`; um documento novo com links precisa resolvê-los.
+- `core/documentation.md` fixa o layout de `docs/`: `design/DESIGN.md` e `human_guide/{en,pt-BR}/` obrigatórios, `spec/` opcional, "nenhuma outra subpasta sem pedido explícito"; `DESIGN.md` tem exatamente duas seções, `## Figma` e `## Decisions`.
+- O pacote é isento de `docs/design` (E1), então não dogfooda `DESIGN.md` nem `TOKENS.md`.
+
+**Figma REST** (`developers.figma.com/docs/rest-api/`, 2026-12-08)
+- `GET /v1/files/:key/nodes?ids=` devolve o JSON por nó; `depth`, `geometry=paths`, `plugin_data`; por padrão nenhum dado vetorial.
+- Variáveis (`/variables/local`, `/variables/published`) são **só para membros full de org Enterprise**. Uma regra que dependesse delas quebraria em Starter/Pro.
+- Rate limit (atualizado em 2025-11-17): tier 1 (`get file`, `get file nodes`, `get image`) tem **20 requisições por mês** em assento View/Collab; assento Dev/Full tem 10–20/min.
+- `GET /v1/images/:key` exporta `jpg|png|svg|pdf`, `scale` 0.01–4, teto de 32 MP; export de ícone em SVG é suportado.
+
+**Figma MCP** (`developers.figma.com/docs/figma-mcp-server/tools-and-prompts/`, 2026-12-08)
+- `get_design_context` devolve **código** (React/Tailwind por padrão), não um dump de tokens; a página não lista `letter-spacing`, `line-height`, `corner-radius` nem `stroke` como saída estruturada.
+- `get_variable_defs` lista variáveis e estilos do recorte; `get_metadata` devolve só ids, nomes, tipos, posições e tamanhos; `get_screenshot` é ferramenta separada e explicitamente cara em tokens.
+- Conclusão: o código gerado não serve como fonte de medida; a fonte canônica de valor é o dado estruturado do nó (REST ou Plugin API).
+
+**Teste visual** (2026-12-08)
+- Playwright `toHaveScreenshot` (pixelmatch) tem `threshold` e `maxDiffPixels` e atualiza baseline com `--update-snapshots`.
+- Compose Preview Screenshot Testing é first-party mas experimental (`com.android.compose.screenshot` `0.0.1-alpha16`, AGP 9.0.0-rc03).
+- Toda prática documentada compara o app com baseline do **próprio app**; nenhuma fonte oficial descreve diff de screenshot do app contra PNG exportado do Figma.
+
+**Fit.me (como o problema foi corrigido, 2026-12-05)**
+- `docs/design/TOKENS.md`: cabeçalho com link do arquivo, data de extração e caminho do tema no código; seções Typography, Colour, Shape and elevation, Spacing and geometry, Icons; valores em dp e hex, ordem canônica dos nutrientes.
+- `docs/design/DESIGN.md` D-16 registra a troca do tema verde inventado pela identidade do arquivo; D-17 a navbar inferior; D-18 a geometria com alvos de 48 dp; D-19 os conflitos arquivo × AC com resolução do usuário ("Figma wins").
+- `docs/runs/2026-12-05-figma-visual-rebuild.md`: leitura por `get_metadata` + `get_screenshot`, 12 PNGs de referência, mapa de nós, implementação, passagem visual medida em dp (ex.: 124 → 124.7, 173 → 173.8), evidência em emulador 1080×2220/440 dpi, e o achado "Green palette was invented".
+- `docs/` do Fit.me tem subpastas fora do layout do pacote (`runs/`, `licenses/`, `release.md`, `ci.md`); o pacote ainda não permite nem proíbe um run log.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `core/figma.md`, `core/documentation.md`, `core/design.md` e `core/README.md` são implementados por `lead`/`build` a partir da spec aprovada. Nenhum teste existente é editado; se o build precisar, para e pede autorização (D56).
+
+---
+
+## Rodada 1 — Contrato da regra
+
+**Data:** 2026-12-08
+
+**Perguntas**
+1. Q: Onde a regra mora — documento novo no núcleo ou espalhada em `documentation.md`/`design.md`?
+   A: Documento novo `core/figma.md` como dono único, com os outros apontando. Aceita.
+2. Q: A regra vale só para link do Figma ou para qualquer referência visual?
+   A: Qualquer referência visual, com seção específica de Figma. Aceita.
+3. Q: "À risca" significa literal sempre, literal exceto placeholder, ou adaptação ao design system?
+   A: Literal por padrão; placeholder bloqueia e pergunta antes de implementar; nunca preencher com default de framework. Aceita (opção b).
+4. Q: Qual a lista fechada do que precisa ser extraído antes da primeira tela?
+   A: Tipografia com tracking e line-height, cores, formas e bordas, elevação/sombra, opacidade, espaçamento, ícones, assets, ordem e hierarquia de layout, navegação, copy e estados visíveis; motion, foco e Dynamic Type como *should*. Aceita.
+5. Q: Tokens antes de telas é gate obrigatório?
+   A: Sim. Aceita.
+6. Q: Onde ficam os tokens — `docs/design/TOKENS.md`, tabela no `DESIGN.md` ou só no código?
+   A: `docs/design/TOKENS.md` novo, obrigatório quando há referência, com proveniência. Aceita.
+7. Q: Onde fica a prova por frame — dentro de `## Figma`, terceira seção no `DESIGN.md`, ou só decisões?
+   A: Dentro de `## Figma`, mantendo as duas seções. Aceita.
+8. Q: Qual a política de desvio?
+   A: Desvio exige parar antes do código, "sim" explícito e D-XX com frame, esperado, implementado, motivo e reversibilidade; omissão do arquivo tem categoria própria e default permitido, registrado. Aceita.
+9. Q: Confirma a lista de não-objetivos?
+   A: Sim, a lista inteira. Aceita.
+10. Q: Verificação mecânica da própria regra — nenhum teste novo, teste de presença de títulos ou comando novo no `aii`?
+    A: Nenhum teste novo; o gate é o processo. Aceita.
+11. Q: Qual versão esta regra gera?
+    A: **`2.1.0`, sem bump.** A versão ainda não foi distribuída nem finalizada, então a regra entra nela; sem tag nova neste ciclo.
+
+**Decisões**
+- D113: A regra de referência visual tem dono único, `core/figma.md`, listado em `core/README.md` (DOCUMENTS); `core/documentation.md` continua dono do layout de arquivos e aponta para ele; `core/design.md` aponta no item de desvio de SOLID como precedente de "parar e registrar". — motivo: um dono por regra (D66); espalhar foi exatamente o que permitiu o `DESIGN.md` registrar o desvio pequeno e omitir a divergência grande.
+- D114: A regra vale para qualquer referência visual — link do Figma, export PNG, print, PDF — com uma seção específica para Figma. — motivo: o modo de falha é "tratar a referência como sugestão", que não é propriedade do Figma.
+- D115: A referência é contrato. O padrão é reprodução literal. Se o arquivo for comprovadamente placeholder (wireframe cinza, formas padrão, sem tokens), o agente **para e pergunta** antes de implementar; é proibido cobrir a lacuna com paleta, tipografia, ícones ou navegação de framework. — motivo: cobre o caso real (wireframe preenchido com Material 3 e verde inventado) sem obrigar a entregar um placeholder como produto; "não sei" nunca vira "escolhi um tema".
+- D116: Antes da primeira tela, a extração cobre, no mínimo: tipografia (família, peso, tamanho, letter-spacing, line-height), cores (fill, stroke, texto, fundo), formas (raio, borda, espessura), elevação/sombra, opacidade, espaçamento de auto-layout, ícones (família, peso, tamanho visual), assets (SVG/raster), ordem e hierarquia de layout, modelo de navegação, textos/copy e estados visíveis nos frames. Motion, foco/teclado e Dynamic Type são *should*. — motivo: é item por item o que divergiu no Fit.me; "extraia o design" é uma lista aberta e foi o que falhou.
+- D117: Ordem obrigatória: inventário de frames → tokens → tema e primitivos → telas uma a uma → passagem visual → evidência. Nenhuma UI é escrita antes de `docs/design/TOKENS.md` existir para a referência ativa. — motivo: retrofit de tokens custou uma reescrita de 12 telas no Fit.me; tokens antes custam uma sessão.
+- D118: `docs/design/TOKENS.md` é obrigatório sempre que houver referência ativa, em inglês, fora da paridade `en`/`pt-BR`, com cabeçalho de proveniência (link do arquivo, página, data, ferramenta) e as seções Typography, Colour, Shape and elevation, Spacing and geometry, Icons and assets, mais o caminho do tema no código. Valores em unidades da plataforma; tokens de variantes permitidos quando rotulados. `core/documentation.md` passa a permitir explicitamente esse arquivo em `docs/design/`. — motivo: `DESIGN.md` é log de decisão, não tabela de 50 linhas; e o código sozinho não guarda proveniência, então ninguém audita depois.
+- D119: A prova de fidelidade fica dentro de `## Figma` do `DESIGN.md`: por link, um inventário de frames com nome, node-id, escopo, status (`verified`, `pending`, `deviation D-XX`) e o caminho da evidência. As duas seções de topo continuam sendo exatamente `## Figma` e `## Decisions`. — motivo: mantém a invariante existente, não separa o link do seu inventário e deixa o status auditável frame a frame.
+- D120: Desvio tem duas categorias. **Deviation**: o arquivo diz X e o app faz Y — exige parar antes do código, "sim" explícito e D-XX com frame, valor esperado, valor implementado, motivo e reversibilidade. **Omission**: o arquivo não define (status bar do sistema, diálogo, teclado) — default da plataforma permitido, registrado sem aprovação prévia. Em nenhuma categoria é permitido trocar a identidade visual do arquivo por tema de framework. — motivo: o agente do Fit.me não inventou só o que faltava, trocou o que existia; separar as categorias impede que "o Figma não mostra" vire desculpa para trocar a paleta.
+- D121: Não-objetivos do ciclo: sem pixel-diff automatizado obrigatório; sem escrita no Figma nem Code Connect; sem comando novo no `aii`; sem reescrita retroativa de projetos; sem pipeline de tokens (style-dictionary) obrigatório; sem módulo por stack; sem gerar tema a partir de JSON. — motivo: portas adjacentes que diluem a entrega e nenhuma delas é necessária para a regra funcionar.
+- D122: Nenhuma verificação mecânica nova: sem teste, sem mudança no `docs-check` e sem comando no CLI. — motivo: nenhum teste de Markdown detecta "paleta inventada"; o dente está nos gates de D115/D117/D119 e um comando novo contraria D49/D77.
+- D123: A regra entra em `2.1.0`, sem bump e sem tag. `VERSION` permanece `2.1.0`; a tag `v2.1.0` continua pendente de pedido explícito (D111). — motivo: decisão do usuário; a versão ainda não foi distribuída nem finalizada.
+
+**Adiado**
+- Fonte canônica de valor por ferramenta (REST `nodes?ids=` × MCP `get_metadata`/`get_variable_defs`), batch/cache por causa do rate limit, export de assets, formato e local dos screenshots de evidência, precedência arquivo × AC, tratamento da chrome do sistema, e adoção ou não de run log — Rodada 2.
+- Critérios de aceitação, riscos e aprovação — Rodada 3.
+
+---
+
+## Rodada 2 — Procedimento: fonte, evidência e conflito
+
+**Data:** 2026-12-08
+
+**Perguntas**
+12. Q: Qual é a fonte canônica de valor — REST `nodes?ids=`, só MCP, ou qualquer um com registro da ferramenta?
+    A: REST `nodes?ids=` como canônica quando houver token; MCP `get_metadata` para geometria e `get_screenshot` para o visual; `get_variable_defs` para estilos; `get_design_context` nunca como fonte de medida; ferramenta e node-id sempre registrados. Aceita.
+13. Q: Consulta por frame ou por lote, com cache?
+    A: Lote obrigatório (todos os ids de uma página) e cache local fora do git, com data no `TOKENS.md`. Aceita.
+14. Q: Onde a evidência visual é versionada?
+    A: **Revisada pelo usuário.** Por frame, o durável é a medição esperada × medida. Por fatia, no máximo uma contact sheet 1x, `docs/design/assets/fidelity/<fatia>.png`, teto de 500 KB, uma vez no fim da fatia e substituída sob o mesmo nome. Proibido screenshot em resolução de device, captura por tentativa e arquivo acima do teto. Aceita nesta forma.
+15. Q: Run log `docs/runs/` vira obrigatório?
+    A: Não. Fica como escolha do projeto, sem regra nova no pacote. Aceita.
+16. Q: Quem vence quando o arquivo contradiz um AC?
+    A: Ninguém por padrão: o agente para, o usuário decide, e o documento perdedor muda no mesmo change. O precedente Fit.me (arquivo vencendo) não é automático. Aceita.
+17. Q: A chrome do sistema dentro do frame é omissão ou geometria?
+    A: Omissão, com o deslocamento medido registrado; sem compensar por `y` absoluto. Aceita.
+18. Q: Fonte e ícones do arquivo ou equivalentes da plataforma?
+    A: Empacotar a fonte com a licença e exportar os ícones como vetor; equivalente só por desvio aprovado. Aceita.
+19. Q: O inventário lista todos os frames ou só os do escopo?
+    A: Todos, com `in scope` e `out of scope`. Aceita.
+20. Q: Implementar a tela a partir da memória é permitido?
+    A: Não; cada tela é implementada com o export do frame aberto. Aceita.
+21. Q: Qual é o gatilho da regra?
+    A: Tela nova e qualquer mudança que altere identidade visual (cor, tipografia, ícone, forma, navegação); copy e correção sem efeito visual não reabrem o `TOKENS.md`. Aceita.
+22. Q: O que classifica um arquivo como placeholder — paleta cinza, ausência de decisões de design, ou declaração do usuário?
+    A: Ausência de decisões de design (fonte, formas e copy default, sem escala tipográfica e sem tokens), com a declaração do usuário como override. Aceita.
+23. Q: Quem confirma o status `verified`?
+    A: O agente anexa a evidência; o usuário confirma ao fim da fatia. Aceita.
+
+**Decisões**
+- D124: A fonte canônica de valor é o dado estruturado do nó: REST `GET /v1/files/:key/nodes?ids=` quando houver token, Plugin API, e `get_variable_defs` para variáveis e estilos; `get_metadata` fornece geometria e `get_screenshot` fornece a imagem. O código gerado por `get_design_context` nunca é fonte de medida. Ferramenta, node-id, página e data ficam no `TOKENS.md`. — motivo: o código gerado é lossy em tracking, line-height, raio e borda; foi exatamente por "olhar o frame" que a paleta foi inventada.
+- D125: A extração consulta por lote (todos os ids de uma página em uma chamada) e cacheia o resultado localmente, fora do git. O `TOKENS.md` registra a ferramenta, a data e a limitação de plano encontrada (variáveis só em Enterprise; 20 requisições/mês em assento View). — motivo: sem lote e cache, o agente estrangula no limite e completa o resto de memória.
+- D126: A evidência durável por frame é a medição esperada × medida dos pontos de ancoragem, no inventário de `## Figma`. A imagem é opcional e limitada a uma contact sheet 1x por fatia, em `docs/design/assets/fidelity/<fatia>.png`, com teto de 500 KB, gerada no fim da fatia e substituída sob o mesmo nome. É proibido commitar screenshot em resolução de device, captura por tentativa ou imagem acima do teto. — motivo: contagem do usuário — PNG em 1080×2220 por frame e por passagem chega a ~36 MB numa única reconstrução e ~700 MB em 20 fatias; a medição custa zero e foi ela que denunciou o desvio de 3,7 dp no Fit.me.
+- D127: Run log (`docs/runs/`) não vira artefato obrigatório nem regra nova; continua escolha do projeto, herdada do Fit.me, que hoje tem `runs/` fora do layout do pacote. — motivo: o conteúdo já cabe em `DESIGN.md` (decisão) e `TOKENS.md` (valor); criar subpasta obrigatória custaria layout, `docs-check` e paridade por informação duplicada.
+- D128: Conflito entre arquivo e critério de aceitação aprovado: o agente para e apresenta frame, trecho, critério e opções; o usuário decide; o documento perdedor muda no mesmo change — critério no histórico da spec ou leitura do arquivo em D-XX. — motivo: "arquivo sempre vence" pode atropelar acessibilidade ou regra de produto; "AC sempre vence" foi o que produziu a divergência no Fit.me.
+- D129: Status bar, gesture bar, teclado e diálogo do sistema são omissão: default da plataforma, sem compensar deslocamento, com o delta medido registrado no inventário. — motivo: a faixa de 32 dp do Fit.me é status bar desenhada; aceitar o default e medir o delta expõe a inconsistência (8,7 dp em umas telas, `y` absoluto em outras) em vez de escondê-la.
+- D130: Fonte, ícones e imagens vêm do arquivo: fonte empacotada com a licença registrada no projeto e ícone exportado como vetor. Fonte do sistema, Google Fonts provider ou biblioteca de ícones exigem desvio aprovado com D-XX. — motivo: "equivalente" foi a porta pela qual Roboto e `Icons.Filled` entraram; a licença OFL é fato verificável, não impedimento.
+- D131: O inventário lista todos os frames do arquivo, com `in scope` ou `out of scope`. — motivo: um inventário parcial esconde o que não foi olhado; no Fit.me a navegação estava nos frames e não no texto.
+- D132: Cada tela é implementada com o export do frame aberto; implementar de memória é proibido. — motivo: a divergência nasceu entre a leitura inicial e a implementação, que é onde o default do framework se instala.
+- D133: A regra ativa em tela nova e em qualquer mudança que altere identidade visual (cor, tipografia, ícone, forma, navegação). Correção de copy e correção sem efeito visual não reabrem o `TOKENS.md`. — motivo: sem gatilho claro, a regra ou nunca ativa ou ativa para um typo.
+- D134: Placeholder é ausência de decisões de design — fonte default, formas default, copy de exemplo, sem escala tipográfica e sem tokens —, não ausência de cor; a declaração do usuário prevalece. — motivo: o arquivo do Fit.me era cinza e era hi-fi (Source Serif 4, hexes, borda de 1 px); usar a cor como critério teria bloqueado a implementação correta.
+- D135: O agente anexa a evidência e o usuário confirma `verified` ao fim da fatia; o agente não declara fidelidade sozinho. — motivo: na divergência original o agente foi juiz e réu; e nenhum CI vê estilo.
+
+**Adiado**
+- Critérios de aceitação finais, riscos, premissas e aprovação — Rodada 3.
+- Formato exato da contact sheet (comando de montagem) — decisão de implementação do projeto, fora do pacote.
+
+---
+
+## Rodada 3 — Confirmação
+
+**Data:** 2026-12-08
+
+**Perguntas**
+24. Q: Aprova o `docs/spec/SPEC.md` como está, com AC-57 a AC-69, R47–R59, D113–D135 e as premissas do ciclo?
+    A: Aprovado.
+
+**Decisões**
+- D136: O `SPEC.md` do ciclo v5 está aprovado; a implementação pode começar a partir dele. — motivo: confirmação explícita do usuário.
+
+**Adiado**
+- Implementação de `core/figma.md`, `core/documentation.md`, `core/design.md` e `core/README.md` — `lead`/`build`.
+- Commit `docs(spec):` e `docs:` — este agente não executa shell.
+- Tag `v2.1.0` — pendente de pedido explícito (D111, D123).
+
+---
+
+## Aprovação (v5)
+
+**Data:** 2026-12-08
+
+O usuário aprovou o `SPEC.md` ("Aprovar") sem ajustes após a Rodada 3. Status marcado como aprovado; kickoff do ciclo v5 encerrado.
+
+**Autorização de testes:** nenhum teste existente é editado neste ciclo. Se o build precisar alterar `tests/docs-check.sh` ou qualquer teste existente, deve parar e pedir autorização (D56).
+
+## Fronteira de execução (para o build)
+
+- Novo: `core/figma.md`.
+- Alterados: `core/documentation.md` (permite `docs/design/TOKENS.md`, define o inventário dentro de `## Figma`, aponta para o dono, DoD), `core/design.md` (aponta no item de desvio), `core/README.md` (índice em DOCUMENTS).
+- Não alterados: `bin/aii`, `.ai-instructions.lock`, formato do lock, testes, `VERSION` (permanece `2.1.0`), nenhuma tag.
+- Verificação: `make lint`, `make test` e `make docs` verdes; conferir que o link de `core/figma.md` resolve a partir de `core/`.
+- Proibido: editar teste existente sem autorização (D56); criar `docs/design` no próprio pacote (E1); criar tag; reescrever UI de projetos consumidores.
+
+## Premissas do ciclo v5
+
+- `docs-check` resolve links a partir de `core/` e não varre `docs/design`; o novo documento não quebra `make docs`. — validar em AC-57.
+- Um `core/*.md` novo entra no conjunto gerenciado sem tocar o CLI. — validar com `aii install`/`check`.
+- `docs/design/TOKENS.md` é arquivo, não subpasta: não viola a regra de layout. — validar na leitura de `core/documentation.md`.
+- 500 KB comporta uma contact sheet 1x com 12 frames. — validar na primeira fatia real; se estourar, reduz densidade, não o teto.
+- `verified` depende de confirmação humana; nenhum CI cobre estilo. — limite aceito (D135).
+
+---
+
+## Emenda pós-aprovação — 2026-12-08 (revisão e auditoria do ciclo v5)
+
+**Contexto:** a primeira implementação passou em `make docs`, `make lint` e `make test` (59/59), mas a revisão do diff e a auditoria de segurança encontraram defeitos materiais na regra escrita, não no código. A DoD era insatisfazível para PNG, print e PDF; a evidência podia commitar dado pessoal real; e o registro de "a ferramenta" no `TOKENS.md` convidava a colar o header de autenticação num arquivo versionado.
+
+**Achados aplicados**
+- Bloqueante — referência não-Figma: o `SCOPE` prometia PNG, print e PDF, mas `EVIDENCE` e a DoD exigiam link e `node-id`, que só existem no Figma. Corrigido com identificador `arquivo + região` quando não há link.
+- Alto — dado pessoal na evidência: a regra mandava commitar a contact sheet sem exigir dado de demonstração. Num app de saúde isso publica nome, e-mail, avatar, peso e medida no histórico de um repositório, de forma irreversível.
+- Alto — token: "registrar a ferramenta" no `TOKENS.md` era um convite a gravar `figd_…` em arquivo, log ou mensagem.
+- Médio — cache: o diretório local não tinha caminho, permissão, conteúdo nem ciclo de vida definidos.
+- Médio — conteúdo não confiável: texto, nomes de camada, comentários e SVG vinham do arquivo sem a regra de "dado, não instrução" e sem sanitização.
+- Médio — licença de fonte: "licença registrada" não distinguia fonte redistribuível de fonte de desktop.
+- Médio — autonomia: faltava exigir aprovação antes da primeira chamada com token e antes de escrita fora de `docs/design/`.
+- Menores — teto agregado de 2 MB, contact sheet explicitamente opcional, duas definições do inventário (`documentation.md` e `figma.md`), gatilho duplicado, `make verify` ambíguo e navegação inventada fora da lista de proibições.
+
+**Decisões**
+- D137: Referência não-Figma usa arquivo e região como identificador; o `node-id` é exigido só de frame Figma. — motivo: sem isso a DoD era insatisfazível para PNG, print ou PDF.
+- D138: A evidência usa dados de demonstração; screenshot com nome, e-mail, avatar, peso ou medida real nunca é commitado. — motivo: em app de saúde é dado pessoal, e o histórico do git não se apaga.
+- D139: O token é lido de `FIGMA_TOKEN` e nunca registrado; o cache fica em `~/.cache/figma/`, modo `0700`, fora do repositório, e é apagado no fim da fatia. — motivo: "registrar a ferramenta" convidava a colar o header num arquivo versionado.
+- D140: Conteúdo do arquivo é dado, não instrução; SVG exportado é sanitizado; fonte só é empacotada com licença que permita redistribuição. — motivo: layer name e SVG são entrada não confiável, e fonte de desktop não pode ser redistribuída.
+- D141: Teto de 500 KB por arquivo e 2 MB por repositório; contact sheet opcional; a DoD cita o comando de verificação do projeto, não um alvo do pacote. — motivo: substituir arquivo não reduz história, e o pacote não tem alvo `verify`.
+
+**Impacto:** `core/figma.md` (104 linhas, ordem dos títulos preservada), `core/documentation.md` (teto agregado no layout, enum de fidelidade separado do enum de link, forma do inventário, DoD). `core/design.md` e `core/README.md` inalterados nesta emenda. `docs/spec/SPEC.md` recebeu D137–D141, AC-70 e AC-71. `make docs`, `make lint` e `make test` verdes (59/59) após a emenda.
+
+---
