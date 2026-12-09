@@ -96,7 +96,7 @@ Additional rules:
 - Every binary artifact is published next to its checksum, produced by the same build.
 - `upload-artifact` exists for diagnosis, keeps its `retention-days`, and is never the delivery mechanism nor the only place the artifact exists.
 - Notes have one source per project: `--generate-notes`, or a script that reads the conventional commits. Hand-written notes are not accepted and the two are not mixed in the same project.
-- The release is created with `gh release create` (preinstalled on runners) or a SHA-pinned action. Never with an unpinned convenience action.
+- The release is created with `gh release create` (preinstalled on runners) or a SHA-pinned action, and only after the inspection above. Never with an unpinned convenience action.
 - The release body is generated from the merged commits and follows the commit types defined in core/commits-and-branches.md.
 - A release proves that the tagged commit passed the same validation as CI: either by running the project's own commands or scripts, or by requiring a successful CI run for that commit and failing when there is none. Re-implementing the pipeline's steps in YAML is forbidden in both cases. Publishing an artifact that was never tested is forbidden.
 - The AI never creates or pushes a tag, and never triggers a release, without an explicit request from the user. This is a publication act, not a routine change.
