@@ -654,7 +654,7 @@ A detecção continua considerando apenas `pom.xml`.
 - [ ] AC-77: `core/ci-cd.md` contém `CUTTING A RELEASE` com os três atos, a tag anotada, `git push origin`, a proibição de `--follow-tags`, a tag de validação falha apagável e a imutabilidade após publicar; `core/commits-and-branches.md` mostra `chore(release): vX.Y.Z`.
 - [ ] AC-78: `core/ci-cd.md` aceita os dois mecanismos de prova de validação e proíbe reimplementar passos em YAML; o exemplo de `CONTINUOUS DELIVERY` chama comando do projeto.
 - [ ] AC-79: `.github/workflows/release.yml` exige CI concluído com sucesso para o commit da tag antes de publicar, declara `actions: read` e não instala ferramenta nem duplica passos do `ci.yml`; YAML válido e `actionlint` limpo quando disponível; o replay é declarado impossível por D71.
-- [ ] AC-80: `docs/human_guide/{en,pt-BR}/ci.md` documentam trigger, validação de `VERSION`, reexecução, segredos, registry e o corte da tag, com paridade e `make docs` verde.
+- [ ] AC-80: `docs/human_guide/{en,pt-BR}/ci.md` documentam trigger, validação de `VERSION`, a prova de CI verde, a reexecução segura e o corte da tag, com paridade e `make docs` verde. Segredos e registry ficam em `core/ci-cd.md`, porque o pacote não publica imagem nem usa segredo além do `GITHUB_TOKEN`.
 - [ ] AC-81: a DoD e o WHAT NOT TO DO de `core/ci-cd.md` ganham seis itens, um por regra nova; `VERSION` continua `2.1.0`, `git tag --list 'v2.1.0'` vazio e `make lint`, `make test` e `make docs` verdes sem editar teste.
 
 ## 9. Restrições
