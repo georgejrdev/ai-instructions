@@ -1,7 +1,7 @@
 # AI Instructions — Especificação
 
 **Status:** aprovado (ciclo v8)
-**Versão especificada:** 3.0.0 (corte autorizado pelo usuário em 2026-12-09; `VERSION` e tag são os atos seguintes da D147)
+**Versão especificada:** 3.0.0 — `VERSION` 3.0.0 e tag anotada `v3.0.0` criada em 2026-12-09 (push do usuário)
 **Aprovado por:** George — 2026-12-09
 **Última atualização:** 2026-12-09
 
@@ -891,7 +891,7 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 - [x] AC-110: `docs/human_guide/{en,pt-BR}/{README,installation,usage}.md` usam `--module` e `modules/`, com paridade e switcher resolvendo, e `installation.md` e `usage.md` dos dois lados trazem a nota de migração (`--lang` removido, migração no `update`, `--force` para arquivo modificado); `make docs` verde. — notas em `en/installation.md:87`, `en/usage.md:144`, `pt-BR/installation.md:87` e `pt-BR/usage.md:144`; `make docs` exit 0.
 - [x] AC-111: `AGENTS.md`, `README.md`, `core/README.md` e `core/design.md` citam `modules/` e `--module` e não citam `languages/` nem `--lang`; nos seis arquivos do `human_guide`, `--lang` e `languages/` aparecem somente na nota de migração, nunca como uso recomendado; fora desses arquivos, só `bin/aii` (D180), `tests/` e o `Kickoff.md` histórico citam as formas antigas. — `grep -rl` fora de `docs/spec/` retorna apenas os quatro arquivos de guia (nota de migração), `bin/aii`, `tests/cli.bats`, `tests/modules.bats` e `core/documentation.md:141`, que é a URL do badge `github/languages/count`, não um caminho do pacote.
 - [x] AC-112: `tests/install.bats`, `tests/java.bats` e `tests/helpers.bash` usam `--module` e `modules/` sem asserção afrouxada, e `tests/cli.bats` ganha o caso de `--module` funcionando e `--lang` saindo 2; `make test` verde. — diff dos quatro arquivos é renomeação pura: cada asserção original preservada, incluindo `[ ! -d .../modules ]`, `grep -qx 'module=java'` e `Installed modules: none.`; `make test` exit 0, 86/86.
-- [ ] AC-113: o commit de implementação leva `!`, `BREAKING CHANGE: --lang replaced by --module; languages/ replaced by modules/` e `Approved-by: George, 2026-12-09`. — pendente: nada foi commitado; o ato de commit é do usuário.
+- [x] AC-113: o commit de implementação leva `!`, `BREAKING CHANGE: --lang replaced by --module; languages/ replaced by modules/` e `Approved-by: George, 2026-12-09`. — `830fc18 feat!:` com o `BREAKING CHANGE` e o `Approved-by` no rodapé, conferido em `git log -1 --format=%B`.
 - [x] AC-114: `VERSION` continua `2.1.0`, `git tag --list 'v3.0.0'` está vazio, e `make lint`, `make test`, `make docs` e `make deps-check` ficam verdes. — `VERSION` 2.1.0, `git tag --list 'v3*'` vazio, os quatro alvos com exit 0 e `make test` em 86/86.
 - [x] AC-115: um repositório migrado não tem nenhum arquivo `languages/*` restante que o `aii` tenha instalado, e conteúdo não gerenciado ali permanece intocado. — `tests/modules.bats` "unmanaged content under languages survives the update" (`ok 68`): `languages/local/notes.txt` sobrevive e o arquivo legado gerenciado some.
 - [x] AC-116: `docs/dependencies.md` declara `rmdir` como `3. System command`, escopo `runtime`, `Declared in: README.md:Runtime utilities`, licença `n/a (OS-provided)`, rede `none`, e `README.md` e as duas páginas de instalação o citam na lista de utilitários; `make deps-check` verde. — `docs/dependencies.md:38` na ordem alfabética entre `rm` e `sed`; `rmdir` nas listas de `README.md:11,38`, `en/installation.md` e `pt-BR/installation.md`; `make deps-check` exit 0.
@@ -1274,3 +1274,4 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 | 2026-12-09 | AC-101 e AC-111 corrigidos antes da implementação | Contradiziam R91/D180 e AC-110; a proibição vale para uso e escrita, não para toda string (D189) |
 | 2026-12-09 | Implementação do ciclo v8 concluída e verificada: 86/86 testes, quatro alvos verdes | `feat!` com `BREAKING CHANGE` e `Approved-by` (D177–D192) |
 | 2026-12-09 | Corte da `3.0.0` autorizado pelo usuário: `VERSION` 3.0.0 e tag anotada `v3.0.0` | Release major pedida explicitamente; o push fica com o usuário (D192) |
+| 2026-12-09 | `chore(release): v3.0.0` (`2df9bd2`) e tag anotada `v3.0.0` criados; push pendente | Fim dos três atos da D147; a publicação é do usuário |
