@@ -25,14 +25,14 @@ Writes `${XDG_CONFIG_HOME:-$HOME/.config}/aii/config` with `pack_path` and one `
 ## install
 
 ```sh
-aii install <repo> [--version vX] [--lang L]... [--adopt] [--force]
+aii install <repo> [--version vX] [--module L]... [--adopt] [--force]
 ```
 
 Installs the managed set, writes the lock, and ensures the blocks.
 
 - Without a lock: performs a fresh install.
-- Same version as the lock, with no `--lang` and no `--force`: changes nothing and re-ensures the blocks.
-- Same version with `--lang`: adds the requested modules, like `update`.
+- Same version as the lock, with no `--module` and no `--force`: changes nothing and re-ensures the blocks.
+- Same version with `--module`: adds the requested modules, like `update`.
 - Same version with `--force`: restores every managed file from the tag, writes `<file>.bak` for each file it overwrites, and recreates missing files. This is the restore path.
 - Different version: behaves like `update`.
 - `.ai-instructions/` exists without a lock: exits 3 and changes nothing. `--adopt` writes the lock from the tag manifest, copies only missing files, never overwrites, and prints the files that differ as `modified: <path>`.
@@ -40,7 +40,7 @@ Installs the managed set, writes the lock, and ensures the blocks.
 ## update
 
 ```sh
-aii update <repo> [--version vX] [--lang L]... [--force]
+aii update <repo> [--version vX] [--module L]... [--force]
 ```
 
 Moves the installation to `--version` (default: latest local tag). If a managed file differs from the lock, it prints `conflict: <path>` for each one, changes nothing, and exits 3. With `--force`, it writes `<file>.bak` before overwriting. Files present in the old lock but absent from the target are removed only if unmodified. Modules are additive.
@@ -74,7 +74,7 @@ Copies modified managed files into the local pack clone, creates a branch, and c
 - Requires a clean pack; a dirty working tree exits 3.
 - Never touches `main` and never pushes.
 - On success the pack clone stays on the new branch; review and merge it there.
-- New files require `--include-new` and must live under `core/` or `languages/`.
+- New files require `--include-new` and must live under `core/` or `modules/`.
 - With nothing modified, prints `Nothing to promote.` and exits 0.
 
 ## status
@@ -136,10 +136,12 @@ State is `ok`, `modified`, `missing`, or `outdated`. Exits 0 when every reposito
 A module adds rules for one stack. Only modules recorded in `.ai-instructions.lock` apply.
 
 ```sh
-aii install <repo> --version v1.0.0 --lang java
+aii install <repo> --version v1.0.0 --module java
 ```
 
-This installs `languages/java/INSTRUCTIONS.md` and lists `java` in the managed block. Without `--lang`, no module is installed. Adding a module later is an additive `update`.
+This installs `modules/java/INSTRUCTIONS.md` and lists `java` in the managed block. Without `--module`, no module is installed. Adding a module later is an additive `update`.
+
+`--lang` was removed in 3.0.0; use `--module` instead. A repository installed by an earlier version migrates on the first `aii update`, without reinstalling; a locally modified legacy file blocks the update and asks for `--force` or a restore.
 
 ## Typical workflow
 

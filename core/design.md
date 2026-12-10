@@ -1,7 +1,7 @@
 # INSTRUCTIONS FOR DESIGN AND CODE STRUCTURE
 
 ## SCOPE
-These rules apply to every source change: new code, refactor, and bug fix. They are stack-agnostic; the language module defines the concrete shape of a type.
+These rules apply to every source change: new code, refactor, and bug fix. They are stack-agnostic; the module for the stack defines the concrete shape of a type.
 
 ## EARLY RETURN
 - Validate at the top and leave early: a guard clause returns, throws, or continues as soon as the input is invalid.
@@ -38,7 +38,7 @@ function process(order):
 ## COMPLEX TYPES INSTEAD OF PRIMITIVES
 - A domain concept is a type, not a primitive. `Email`, `Document`, `Money`, `Period`, `OrderId`, and `Phone` are types.
 - A primitive may not carry a rule, a format, or a validation through the layers. `String email` is a bug waiting for the first unvalidated caller.
-- Every such type implements `ComplexType<T>`. The language module defines the exact contract; the Java module defines the reference implementation.
+- Every such type implements `ComplexType<T>`. The module for the stack defines the exact contract; the Java module defines the reference implementation.
 - Construction validates and rejects invalid input. There is no public setter: a new value produces a new instance.
 - The type exposes validation (`validate`, `isValid`) and value-based equality, so it is safe as a map key and in a set.
 - Primitives are allowed at the boundary (JSON, SQL, HTTP, environment, form) and are converted once, at the entry point.

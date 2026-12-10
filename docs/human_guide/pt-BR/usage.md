@@ -25,14 +25,14 @@ Grava `${XDG_CONFIG_HOME:-$HOME/.config}/aii/config` com `pack_path` e uma linha
 ## install
 
 ```sh
-aii install <repo> [--version vX] [--lang L]... [--adopt] [--force]
+aii install <repo> [--version vX] [--module L]... [--adopt] [--force]
 ```
 
 Instala o conjunto gerenciado, grava o lock e garante os blocos.
 
 - Sem lock: faz uma instalação nova.
-- Mesma versão do lock, sem `--lang` e sem `--force`: não altera nada e garante os blocos de novo.
-- Mesma versão com `--lang`: adiciona os módulos pedidos, como `update`.
+- Mesma versão do lock, sem `--module` e sem `--force`: não altera nada e garante os blocos de novo.
+- Mesma versão com `--module`: adiciona os módulos pedidos, como `update`.
 - Mesma versão com `--force`: restaura todo arquivo gerenciado a partir da tag, grava `<file>.bak` para cada arquivo sobrescrito e recria arquivos ausentes. Este é o caminho de restauração.
 - Versão diferente: comporta-se como `update`.
 - `.ai-instructions/` existe sem lock: sai com 3 e não altera nada. `--adopt` grava o lock a partir do manifesto da tag, copia apenas arquivos ausentes, nunca sobrescreve e imprime os arquivos diferentes como `modified: <path>`.
@@ -40,7 +40,7 @@ Instala o conjunto gerenciado, grava o lock e garante os blocos.
 ## update
 
 ```sh
-aii update <repo> [--version vX] [--lang L]... [--force]
+aii update <repo> [--version vX] [--module L]... [--force]
 ```
 
 Move a instalação para `--version` (padrão: tag local mais recente). Se um arquivo gerenciado difere do lock, imprime `conflict: <path>` para cada um, não altera nada e sai com 3. Com `--force`, grava `<file>.bak` antes de sobrescrever. Arquivos presentes no lock antigo e ausentes no alvo são removidos apenas se não tiverem sido modificados. Módulos são aditivos.
@@ -74,7 +74,7 @@ Copia arquivos gerenciados modificados para o clone local do pacote, cria um bra
 - Exige um pacote limpo; uma árvore de trabalho suja sai com 3.
 - Nunca toca em `main` e nunca faz push.
 - Em caso de sucesso, o clone do pacote fica no novo branch; revise e faça o merge nele.
-- Arquivos novos exigem `--include-new` e precisam ficar em `core/` ou `languages/`.
+- Arquivos novos exigem `--include-new` e precisam ficar em `core/` ou `modules/`.
 - Sem nada modificado, imprime `Nothing to promote.` e sai com 0.
 
 ## status
@@ -136,10 +136,12 @@ O estado é `ok`, `modified`, `missing` ou `outdated`. Sai com 0 quando todo rep
 Um módulo adiciona regras para uma stack. Apenas módulos registrados em `.ai-instructions.lock` se aplicam.
 
 ```sh
-aii install <repo> --version v1.0.0 --lang java
+aii install <repo> --version v1.0.0 --module java
 ```
 
-Isso instala `languages/java/INSTRUCTIONS.md` e lista `java` no bloco gerenciado. Sem `--lang`, nenhum módulo é instalado. Adicionar um módulo depois é um `update` aditivo.
+Isso instala `modules/java/INSTRUCTIONS.md` e lista `java` no bloco gerenciado. Sem `--module`, nenhum módulo é instalado. Adicionar um módulo depois é um `update` aditivo.
+
+`--lang` foi removido em 3.0.0; use `--module`. Um repositório instalado por uma versão anterior migra no primeiro `aii update`, sem reinstalar; um arquivo legado modificado localmente bloqueia o update e pede `--force` ou uma restauração.
 
 ## Fluxo típico
 

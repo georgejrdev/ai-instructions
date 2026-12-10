@@ -29,8 +29,8 @@ Usage: aii <command> [args]
 
 Commands:
   init    [--pack-path P] [--roots R]...
-  install <repo> [--version vX] [--lang L]... [--adopt] [--force]
-  update  <repo> [--version vX] [--lang L]... [--force]
+  install <repo> [--version vX] [--module L]... [--adopt] [--force]
+  update  <repo> [--version vX] [--module L]... [--force]
   check   [repo] [--ignore PATH]...
   diff    [PATH] [repo]
   promote [PATH]... [repo] [--branch B] [--include-new]
@@ -67,7 +67,7 @@ is_version() {
   printf '%s\n' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
 }
 
-is_lang() {
+is_module() {
   printf '%s\n' "$1" | grep -Eq '^[a-z0-9-]+$'
 }
 
@@ -86,7 +86,7 @@ validate_lock_path() {
   case "$1" in
     "" | /* | *..* | *\\*) die 5 "invalid path in lock: $1" ;;
   esac
-  printf '%s\n' "$1" | grep -Eq '^(core/[A-Za-z0-9._-]+\.md|languages/[a-z0-9-]+/INSTRUCTIONS\.md)$' ||
+  printf '%s\n' "$1" | grep -Eq '^(core/[A-Za-z0-9._-]+\.md|(modules|languages)/[a-z0-9-]+/INSTRUCTIONS\.md)$' ||
     die 5 "invalid path in lock: $1"
 }
 
@@ -143,7 +143,10 @@ tag_managed_files() {
   if [ -s "$_mods" ]; then
     while IFS= read -r _mod; do
       [ -n "$_mod" ] || continue
-      _path="languages/$_mod/INSTRUCTIONS.md"
+      _path="modules/$_mod/INSTRUCTIONS.md"
+      if ! grep -qxF "$_path" "$TMPDIR_AII/tree"; then
+        _path="languages/$_mod/INSTRUCTIONS.md"
+      fi
       if grep -qxF "$_path" "$TMPDIR_AII/tree"; then
         printf '%s\n' "$_path" >>"$TMPDIR_AII/managed"
       fi
@@ -201,7 +204,7 @@ lock_modules() {
   sed -n 's/^module=//p' "$1" >"$_lm_src"
   while IFS= read -r _m; do
     [ -n "$_m" ] || continue
-    is_lang "$_m" || die 5 "invalid module in lock: $_m"
+    is_module "$_m" || die 5 "invalid module in lock: $_m"
   done <"$_lm_src"
   cat "$_lm_src"
 }
@@ -330,9 +333,11 @@ validate_modules_exist() {
   _vm_mods=$2
   while IFS= read -r _m; do
     [ -n "$_m" ] || continue
-    is_lang "$_m" || die 2 "invalid language module: $_m"
-    git -C "$PACK" cat-file -e "$_vm_ver:languages/$_m/INSTRUCTIONS.md" 2>/dev/null ||
-      die 2 "unknown language module: $_m"
+    is_module "$_m" || die 2 "invalid module: $_m"
+    if ! git -C "$PACK" cat-file -e "$_vm_ver:modules/$_m/INSTRUCTIONS.md" 2>/dev/null &&
+      ! git -C "$PACK" cat-file -e "$_vm_ver:languages/$_m/INSTRUCTIONS.md" 2>/dev/null; then
+      die 2 "unknown module: $_m"
+    fi
   done <"$_vm_mods"
 }
 
@@ -411,9 +416,9 @@ cmd_install() {
         _version=$2
         shift 2
         ;;
-      --lang)
-        [ $# -ge 2 ] || die 2 "--lang requires a value"
-        is_lang "$2" || die 2 "invalid language: $2"
+      --module)
+        [ $# -ge 2 ] || die 2 "--module requires a value"
+        is_module "$2" || die 2 "invalid module: $2"
         printf '%s\n' "$2" >>"$_mods"
         shift 2
         ;;
@@ -424,6 +429,9 @@ cmd_install() {
       --force)
         _force=1
         shift
+        ;;
+      --lang)
+        die 2 "unknown option: --lang (use --module)"
         ;;
       --*)
         die 2 "unknown option: $1"
@@ -492,15 +500,18 @@ cmd_update() {
         _version=$2
         shift 2
         ;;
-      --lang)
-        [ $# -ge 2 ] || die 2 "--lang requires a value"
-        is_lang "$2" || die 2 "invalid language: $2"
+      --module)
+        [ $# -ge 2 ] || die 2 "--module requires a value"
+        is_module "$2" || die 2 "invalid module: $2"
         printf '%s\n' "$2" >>"$_mods"
         shift 2
         ;;
       --force)
         _force=1
         shift
+        ;;
+      --lang)
+        die 2 "unknown option: --lang (use --module)"
         ;;
       --*)
         die 2 "unknown option: $1"
@@ -735,6 +746,12 @@ do_update() {
     if [ -f "$_dest" ]; then
       rm -f "$_dest" || die 4 "cannot remove $_p"
     fi
+    case "$_p" in
+      languages/*/INSTRUCTIONS.md)
+        rmdir "$(dirname "$_dest")" 2>/dev/null || true
+        rmdir "$_repo/.ai-instructions/languages" 2>/dev/null || true
+        ;;
+    esac
   done <"$_oldpaths"
 
   write_lock "$_repo" "$_ver" "$_mods" "$_manifest"
@@ -971,8 +988,8 @@ cmd_promote() {
           die 3 "not a managed file: $_p (use --include-new)"
         fi
         case "$_p" in
-          core/* | languages/*) ;;
-          *) die 3 "new files are only allowed under core/ or languages/: $_p" ;;
+          core/* | modules/*) ;;
+          *) die 3 "new files are only allowed under core/ or modules/: $_p" ;;
         esac
         if [ -L "$_dest" ]; then
           die 3 "refusing to promote a symbolic link: $_p"

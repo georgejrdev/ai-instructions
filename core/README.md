@@ -26,8 +26,8 @@ When instructions conflict, follow this order:
 
 If a repository convention conflicts with these instructions, follow these instructions and point out the conflict to the user.
 
-## LANGUAGE MODULES
-A language module adds rules for one stack. Only the modules recorded in `.ai-instructions.lock` apply, and they live under `languages/<language>/INSTRUCTIONS.md`.
+## MODULES
+A module adds rules for one stack — a language, a platform such as `android`, a runtime, or a combination. Only the modules recorded in `.ai-instructions.lock` apply, and they live under `modules/<name>/INSTRUCTIONS.md`.
 
 ## EXCEPTION — THIS PACK
 This pack is the only repository exempt from the license and design rules it publishes: it has no `LICENSE` and no `docs/design`. The exemption ends if the pack is published or distributed as a product. Do not report this exemption as a violation.

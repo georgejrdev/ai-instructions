@@ -3,7 +3,7 @@
 ## Requirements
 
 - Linux.
-- The runtime utilities provided by the operating system (POSIX, coreutils, util-linux) on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`.
+- The runtime utilities provided by the operating system (POSIX, coreutils, util-linux) on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp`, and `mv`.
 - A local clone of the pack. `diff` and `promote` read the installed version from that clone.
 - `make`, `bats`, `shellcheck`, and `shfmt` only to develop the pack itself.
 - The full list, with licenses and scopes, is in the [dependency inventory](../../dependencies.md).
@@ -40,15 +40,15 @@ roots=/home/you/Projects
 ## Install into a repository
 
 ```sh
-aii install ~/Projects/my-service --version v1.0.0 --lang java
+aii install ~/Projects/my-service --version v1.0.0 --module java
 ```
 
-The target must be a git repository. `--version` defaults to the latest local tag. `--lang` is additive and may be repeated.
+The target must be a git repository. `--version` defaults to the latest local tag. `--module` is additive and may be repeated.
 
 `install` writes:
 
 - `.ai-instructions/core/*.md` — the core documents, including `core/README.md`.
-- `.ai-instructions/languages/<lang>/INSTRUCTIONS.md` — one file per declared module.
+- `.ai-instructions/modules/<name>/INSTRUCTIONS.md` — one file per declared module.
 - `.ai-instructions.lock` — version, source, modules, and one SHA-256 hash per managed file.
 - A managed block in `AGENTS.md`, `CLAUDE.md`, and `.cursorrules`.
 
@@ -81,6 +81,10 @@ aii update ~/Projects/my-service --version v1.1.0
 ```
 
 `update` aborts with exit 3 and changes nothing when a managed file differs from the lock. With `--force`, it copies each overwritten file to `<file>.bak` first. New content is staged and verified before any managed file is replaced, so a missing or unreadable pack file leaves the installation untouched; if the filesystem fails mid-swap, `aii check` reports the partial state.
+
+## Migrating from 2.x
+
+`--lang` was removed in 3.0.0; use `--module` instead. A repository installed by an earlier version migrates on the first `aii update`, without reinstalling: the legacy `languages/<module>/INSTRUCTIONS.md` is replaced by `modules/<module>/INSTRUCTIONS.md` and the lock is rewritten. A locally modified legacy file blocks the update with `conflict:`; run `aii update --force` to keep a `.bak`, or restore the file first.
 
 ## The lock file
 

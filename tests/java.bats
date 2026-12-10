@@ -3,7 +3,7 @@
 load helpers
 
 @test "java module declares groupId, Maven and Java 21" {
-  local file="$AII_ROOT/languages/java/INSTRUCTIONS.md"
+  local file="$AII_ROOT/modules/java/INSTRUCTIONS.md"
 
   [ -f "$file" ]
   grep -qF 'dev.georgejr' "$file"
@@ -12,7 +12,7 @@ load helpers
 }
 
 @test "java module declares the ComplexType contract" {
-  local file="$AII_ROOT/languages/java/INSTRUCTIONS.md"
+  local file="$AII_ROOT/modules/java/INSTRUCTIONS.md"
 
   grep -qF 'ComplexType<T>' "$file"
   grep -qF 'withValue' "$file"
