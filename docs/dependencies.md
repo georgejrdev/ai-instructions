@@ -35,6 +35,7 @@ by [core/dependencies.md](../core/dependencies.md).
 | paste | 3. System command | runtime | README.md:Runtime utilities | Joins the installed module list with commas. | n/a (OS-provided) | none | pre-existing |
 | readlink | 3. System command | runtime | README.md:Runtime utilities | Resolves the running binary path during init. | n/a (OS-provided) | none | pre-existing |
 | rm | 3. System command | runtime | README.md:Runtime utilities | Removes staged files, backups and temporary data. | n/a (OS-provided) | none | pre-existing |
+| rmdir | 3. System command | runtime | README.md:Runtime utilities | Prunes empty language directories left by the rename to modules. | n/a (OS-provided) | none | 2026-12-09 George |
 | sed | 3. System command | runtime | README.md:Runtime utilities | Reads and rewrites line-oriented configuration. | n/a (OS-provided) | none | pre-existing |
 | sh | 3. System command | runtime, build, test, ci, dev | README.md:Runtime utilities | Executes the CLI, the scripts and the test helpers. | n/a (OS-provided) | none | pre-existing |
 | sha256sum | 3. System command | runtime, test | README.md:Runtime utilities | Hashes installed files and verifies downloads. | n/a (OS-provided) | none | pre-existing |

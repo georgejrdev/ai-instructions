@@ -55,3 +55,21 @@ teardown() {
 
   [ "$status" -eq 1 ]
 }
+
+@test "--module installs a module and --lang is rejected" {
+  init_config "$PACK" --roots "$ROOT"
+  local consumer="$TEST_TMP/consumer"
+  make_consumer "$consumer"
+
+  run "$AII" install "$consumer" --version v1.0.0 --module java
+  [ "$status" -eq 0 ]
+  [ -f "$consumer/.ai-instructions/modules/java/INSTRUCTIONS.md" ]
+
+  run "$AII" install "$consumer" --version v1.0.0 --lang java
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"unknown option: --lang (use --module)"* ]]
+
+  run "$AII" install "$consumer" --version v1.0.0 --module android
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"unknown module: android"* ]]
+}

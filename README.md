@@ -8,7 +8,7 @@ English | [Português](docs/human_guide/pt-BR/README.md)
 
 ## Installation
 
-Prerequisites: Linux and the runtime utilities provided by the operating system on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`. `bats`, `shellcheck`, and `shfmt` are needed only to run this pack's own tests and lint; Docker and `act` are optional, only for `make ci-local`. The full list, with licenses and scopes, is in [docs/dependencies.md](docs/dependencies.md).
+Prerequisites: Linux and the runtime utilities provided by the operating system on `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp`, and `mv`. `bats`, `shellcheck`, and `shfmt` are needed only to run this pack's own tests and lint; Docker and `act` are optional, only for `make ci-local`. The full list, with licenses and scopes, is in [docs/dependencies.md](docs/dependencies.md).
 
 Latest release: [github.com/georgejrdev/ai-instructions/releases/latest](https://github.com/georgejrdev/ai-instructions/releases/latest).
 
@@ -24,7 +24,7 @@ aii init --pack-path ~/Projects/ai-instructions --roots ~/Projects
 Install the pack into a repository:
 
 ```sh
-aii install ~/Projects/my-service --version v2.0.0 --lang java
+aii install ~/Projects/my-service --version v2.0.0 --module java
 aii check ~/Projects/my-service
 ```
 
@@ -35,7 +35,7 @@ Longer instructions, including updating a repository: [Installation](docs/human_
 ## Stack
 
 - Linux only.
-- Runtime utilities, provided by the operating system (POSIX, coreutils, util-linux): `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, and `mv`. The CLI also uses `basename`, `cmp`, `date`, `dirname`, `find`, `grep`, `readlink`, `sort`, `tail`, and `wc` from the same packages.
+- Runtime utilities, provided by the operating system (POSIX, coreutils, util-linux): `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp`, and `mv`. The CLI also uses `basename`, `cmp`, `date`, `dirname`, `find`, `grep`, `readlink`, `sort`, `tail`, and `wc` from the same packages.
 - Build and test tools: `make`, `bats`, `shellcheck`, and `shfmt`, used by `make test`, `make lint`, and `make deps-check`.
 - Optional: Docker and `act`, used only by `make ci-local`.
 

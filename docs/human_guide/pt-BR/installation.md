@@ -3,7 +3,7 @@
 ## Requisitos
 
 - Linux.
-- Os utilitários de runtime fornecidos pelo sistema operacional (POSIX, coreutils, util-linux) no `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp` e `mv`.
+- Os utilitários de runtime fornecidos pelo sistema operacional (POSIX, coreutils, util-linux) no `PATH`: `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp` e `mv`.
 - Um clone local do pacote. `diff` e `promote` leem a versão instalada desse clone.
 - `make`, `bats`, `shellcheck` e `shfmt` apenas para desenvolver o próprio pacote.
 - A lista completa, com licenças e escopos, está no [inventário de dependências](../../dependencies.md).
@@ -40,15 +40,15 @@ roots=/home/you/Projects
 ## Instalar em um repositório
 
 ```sh
-aii install ~/Projects/my-service --version v1.0.0 --lang java
+aii install ~/Projects/my-service --version v1.0.0 --module java
 ```
 
-O alvo precisa ser um repositório git. `--version` usa por padrão a tag local mais recente. `--lang` é aditivo e pode ser repetido.
+O alvo precisa ser um repositório git. `--version` usa por padrão a tag local mais recente. `--module` é aditivo e pode ser repetido.
 
 `install` grava:
 
 - `.ai-instructions/core/*.md` — os documentos do núcleo, incluindo `core/README.md`.
-- `.ai-instructions/languages/<lang>/INSTRUCTIONS.md` — um arquivo por módulo declarado.
+- `.ai-instructions/modules/<name>/INSTRUCTIONS.md` — um arquivo por módulo declarado.
 - `.ai-instructions.lock` — versão, origem, módulos e um hash SHA-256 por arquivo gerenciado.
 - Um bloco gerenciado em `AGENTS.md`, `CLAUDE.md` e `.cursorrules`.
 
@@ -81,6 +81,10 @@ aii update ~/Projects/my-service --version v1.1.0
 ```
 
 `update` aborta com código 3 e não altera nada quando um arquivo gerenciado difere do lock. Com `--force`, copia cada arquivo sobrescrito para `<file>.bak` antes. O conteúdo novo é preparado e verificado antes de qualquer arquivo gerenciado ser substituído, então um arquivo do pacote ausente ou ilegível deixa a instalação intacta; se o sistema de arquivos falhar no meio da troca, `aii check` reporta o estado parcial.
+
+## Migrando de 2.x
+
+`--lang` foi removido em 3.0.0; use `--module`. Um repositório instalado por uma versão anterior migra no primeiro `aii update`, sem reinstalar: o `languages/<module>/INSTRUCTIONS.md` legado é substituído por `modules/<module>/INSTRUCTIONS.md` e o lock é regravado. Um arquivo legado modificado localmente bloqueia o update com `conflict:`; rode `aii update --force` para guardar um `.bak`, ou restaure o arquivo antes.
 
 ## O arquivo de lock
 

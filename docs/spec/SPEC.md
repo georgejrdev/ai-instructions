@@ -1,7 +1,8 @@
 # AI Instructions — Especificação
 
-**Status:** aprovado (ciclo v7)
-**Versão especificada:** 2.1.0
+**Status:** aprovado (ciclo v8)
+**Versão especificada:** 3.0.0 (corte autorizado pelo usuário em 2026-12-09; `VERSION` e tag são os atos seguintes da D147)
+**Aprovado por:** George — 2026-12-09
 **Última atualização:** 2026-12-09
 
 ## 1. Problema
@@ -16,6 +17,8 @@ Por fim, a única forma de verificar uma mudança no pipeline é enviá-la ao Gi
 
 Além disso, nenhum documento define o que conta como dependência nem onde cada uma é declarada. As peças existem espalhadas — lockfile congelado no CI, versão de runtime em fonte única, licença de terceiro no próprio manifesto —, mas não há regra que impeça usar algo que ninguém declarou. O próprio pacote é o exemplo: o README anuncia quatro utilitários de runtime e o `bin/aii` usa pelo menos dez; `bats`, `shellcheck` e `shfmt` aparecem sem versão, e a única versão pinada vive dentro do workflow; a imagem do `act` flutua. Dependência silenciosa não quebra na escrita: quebra na máquina do outro, no CI, na auditoria de licença ou na próxima atualização.
 
+Por fim, o nome da pasta que guarda as regras opcionais mente sobre o conteúdo. Ela se chama `languages/` e a flag que a instala se chama `--lang`, mas o que cabe ali não é só linguagem: regra de Android é de plataforma, regra de Spring é de framework, regra de Java é de linguagem. Quem lê `--lang java` entende "regra de linguagem"; quem precisa de `android` não tem onde encaixar. O nome estreito não impede o uso, mas produz a pergunta errada a cada módulo novo.
+
 ## 2. Usuários e casos de uso
 
 **Usuário primário:** um desenvolvedor solo que trabalha em 5–15 repositórios locais com agentes de código, em Linux, principalmente em Java.
@@ -26,7 +29,8 @@ Casos de uso do pacote:
 - Ver o diff de um arquivo alterado contra a versão que foi instalada.
 - Resolver a alteração: restaurar do pacote, promover ao pacote ou ignorar naquela execução.
 - Atualizar um repositório para uma versão explícita, sem perder trabalho local.
-- Adicionar as regras de Java sem carregar regras de outras linguagens.
+- Adicionar as regras de um módulo — Java, Android, Spring — sem carregar os demais.
+- Migrar um repositório instalado com a nomenclatura antiga sem reinstalar nada.
 
 Casos de uso das regras de projeto (v2):
 - Encontrar a documentação de design e o guia humano de qualquer projeto no mesmo caminho.
@@ -56,7 +60,9 @@ Casos de uso das dependências (v7):
 - Instalar e atualizar com um comando, sem edição manual.
 - Detectar divergência por hash e explicá-la com diff contra a base instalada.
 - Permitir três decisões explícitas: restaurar, promover ou ignorar.
-- Manter o núcleo agnóstico de stack e carregar o módulo Java apenas quando declarado.
+- Manter o núcleo agnóstico de stack e carregar apenas os módulos declarados.
+- Nomear as regras opcionais pelo que elas são — uma stack —, não pela linguagem que uma delas usa.
+- Migrar o repositório antigo no primeiro `update`, sem reinstalação manual.
 - Preservar a descoberta: um agente que abre o repositório encontra as instruções em um clone normal.
 - Tornar previsível o layout de documentação, o log de design e a licença de todo projeto.
 - Dar a cada regra um único documento dono, sem repetição entre documentos.
@@ -111,6 +117,13 @@ Casos de uso das dependências (v7):
 - Não distribui o checker de dependências: a regra e o padrão documentado são o que viaja.
 - Não migra consumidores em massa; a convergência é no próximo toque.
 - Não pina a imagem do `act` por digest: a flutuação é declarada, não escondida.
+- Não cria módulo novo: `android` é exemplo de identificador válido, não entrega deste ciclo.
+- Não mantém `--lang` como alias nem aceita as duas grafias: a troca é *breaking* e entra em major.
+- Não move, refaz nem complementa a tag `v2.1.0`: release publicada é imutável.
+- Não muda o formato do lock: a chave já é `module=<nome>`.
+- Não migra repositórios em massa nem cria script de migração: a conversão acontece no `update` de cada um.
+- Não renomeia `INSTRUCTIONS.md` nem divide o módulo em vários arquivos.
+- Não remove nem reescreve as menções históricas do `Kickoff.md`: o log é append-only.
 
 ## 5. Escopo
 
@@ -157,7 +170,7 @@ Conteúdo mínimo de `core/design.md`:
 - DIP: módulo de alto nível depende de interface, nunca de módulo de baixo nível concreto. DI: dependência recebida por construtor. Domínio não instancia infraestrutura; composição acontece na borda; service locator e singleton estático são proibidos.
 - `ComplexType<T>` no domínio e nas assinaturas públicas do domínio; primitivo permitido na borda, convertido uma única vez na entrada.
 
-Conteúdo mínimo de `languages/java/INSTRUCTIONS.md` (além das três regras atuais):
+Conteúdo mínimo de `modules/java/INSTRUCTIONS.md` (além das três regras atuais):
 ```java
 public interface ComplexType<T> {
     T value();
@@ -243,7 +256,7 @@ Hoje não há regra para o `README.md` principal nem para a sua versão em `pt-B
 
 O modelo é a instrução; o `pt-BR/README.md` do guia continua sendo a reprodução traduzida do README raiz. O `aii` nunca escreve na raiz do consumidor.
 
-Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente de pedido explícito (D111).
+Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente de pedido explícito (D111). — superado: a `v2.1.0` foi publicada depois (D176).
 
 Ordem canônica das seções do README raiz (D95):
 
@@ -496,7 +509,40 @@ Conteúdo mínimo de `core/dependencies.md`:
 
 **Definition of Done e proibições.** A tarefa só termina com o inventário atualizado, a declaração nativa no mesmo change, a dependência nova anunciada ao usuário **antes** da instalação, a aprovação registrada, a versão vinda da fonte única, o `deps-check` verde, o `human_guide` linkando o inventário e a licença e a origem do asset registradas. É proibido instalar antes de aprovar, declarar depois de usar, repetir versão em dois lugares, resolver faixa aberta em runtime, esconder transitiva do lockfile, tratar ferramenta do agente como requisito e usar `latest`, `@vN` ou `apt-get` sem versão sem desvio aprovado.
 
-Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente de pedido explícito (D111, D123, D162).
+Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` continua pendente de pedido explícito (D111, D123, D162). — superado: a `v2.1.0` foi publicada depois (D176).
+
+### v3.0.0 — Módulos no lugar de linguagens (ciclo v8)
+
+Renomeação de contrato: a pasta `languages/` vira `modules/` e a flag `--lang` vira `--module`. A renomeação é *breaking* contra a `v2.1.0`, que já está publicada, e por isso a entrega é major (D38). O problema que motiva o ciclo: a pasta guarda regras opcionais de stack e o nome atual não comporta `android`, que é plataforma.
+
+| Arquivo | Papel |
+| --- | --- |
+| `bin/aii` | `--module` em `install` e `update`; caminho gerenciado `modules/<mod>/INSTRUCTIONS.md`; caminho legado `languages/…` aceito só na leitura do lock; fallback de tag; poda de diretório vazio. |
+| `modules/java/INSTRUCTIONS.md` | Movido de `languages/java/INSTRUCTIONS.md`, conteúdo idêntico. |
+| `tests/install.bats`, `tests/java.bats`, `tests/helpers.bash` | Flag, caminho e nomes de teste renomeados; nenhuma asserção afrouxada (autorização em D184). |
+| `tests/cli.bats` | Caso novo: `--module java` instala e `--lang java` sai 2 com a dica. |
+| `tests/modules.bats` | Arquivo novo e autocontido: lock legado, migração com poda, conflito, fallback de tag e conteúdo não gerenciado (D190). |
+| `docs/dependencies.md` | Entrada nova para `rmdir`, o utilitário da poda de diretório vazio (D191). |
+| `AGENTS.md`, `README.md` | Índice e exemplo de instalação com `modules/` e `--module`. |
+| `core/README.md` | Seção `## MODULES` define módulo como stack e o caminho `modules/<name>/INSTRUCTIONS.md`. |
+| `core/design.md` | "the module for the stack" no lugar de "the language module". |
+| `docs/human_guide/{en,pt-BR}/{README,installation,usage}.md` | `--module`, `modules/` e a nota de migração, com paridade. |
+
+**Contrato do CLI.** `--module` é repetível e aditivo, como `--lang` era. `--lang` não existe: cai em `--*` e sai 2 com `unknown option: --lang (use --module)`. O resto de `install` e `update` não muda — `--version`, `--adopt`, `--force`, exit codes e o formato do lock (D24) ficam como estão.
+
+**Caminho gerenciado.** A árvore da 3.0.0 tem `modules/<name>/INSTRUCTIONS.md` e nenhuma pasta `languages/`. O identificador é `^[a-z0-9-]+$` — `java`, `android`, `android-compose`. O `aii` só escreve `modules/`.
+
+**Lock legado.** `validate_lock_path` aceita, para leitura, `languages/<mod>/INSTRUCTIONS.md`, para que `check`, `diff`, `status` e `update` continuem funcionando em repositório instalado por v1.0.0–v2.1.0. A escrita é sempre `modules/`; nenhum repositório recebe caminho legado novo, salvo `install --version` de uma tag antiga.
+
+**Migração.** `aii update` para 3.0.0 grava `modules/<mod>/INSTRUCTIONS.md`, regrava o lock e remove o `languages/<mod>/INSTRUCTIONS.md` registrado no lock antigo e não modificado — `do_update` já faz isso. Arquivo modificado entra em `conflict:` e o update sai 3 sem tocar em nada; com `--force`, o arquivo antigo é copiado para `.bak` antes de sair. Depois da remoção, o diretório vazio (`languages/<mod>/` e `languages/`) é apagado com `rmdir`, sem `-r` e sem tocar em conteúdo não gerenciado. O bloco de `AGENTS.md` continua dizendo `Installed modules: java.`
+
+**Tags antigas.** `tag_managed_files` e `validate_modules_exist` procuram `modules/<mod>/INSTRUCTIONS.md` na árvore da tag e, quando ela não tem, `languages/<mod>/INSTRUCTIONS.md`; se a tag tiver os dois, `modules/` vence. Assim `install --version v1.0.0|v2.0.0|v2.1.0` continua funcionando (AC-34).
+
+**Regra no núcleo.** `core/README.md` passa a definir módulo como "rules for one stack — a language, a platform such as `android`, a runtime, or a combination", e `core/design.md` fala de "the module for the stack". Nenhum módulo novo é distribuído: `java` continua o único.
+
+**Migração documentada.** Como a mudança é de contrato em projeto publicado (D58), `docs/human_guide/{en,pt-BR}/installation.md` e `usage.md` explicam: `--lang` não existe mais, use `--module`; o repositório já instalado migra no primeiro `aii update`, sem reinstalar; arquivo local modificado bloqueia o update e pede `--force` ou restauração.
+
+**Release.** 3.0.0 é major pela D38 ("contrato de comando alterado"). O ciclo não toca `VERSION`: o corte segue a D147, em três atos, por pedido explícito. O commit de implementação leva `!`, `BREAKING CHANGE: --lang replaced by --module; languages/ replaced by modules/` e `Approved-by`.
 
 ### Estrutura do repositório
 
@@ -523,7 +569,7 @@ Este ciclo não fecha release: `VERSION` permanece 2.1.0 e a tag `v2.1.0` contin
 │   ├── change-control.md
 │   ├── dependencies.md   # classes, declaração, gate, aprovação e política de versão
 │   └── LICENSE.md         # template; copiado para LICENSE no consumidor
-├── languages/
+├── modules/
 │   └── java/INSTRUCTIONS.md
 ├── docs/
 │   ├── dependencies.md    # inventário do próprio pacote
@@ -548,10 +594,10 @@ Mantém as três regras do MVP:
 2. Todo projeto Java usa Maven; Gradle não é usado.
 3. Java 21 é a versão padrão do projeto.
 
-A detecção continua considerando apenas `pom.xml`.
+A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` declara marcador, `pom.xml`.
 
 ### Depois
-- Módulos para outras linguagens, com a variante de tipo complexo de cada uma.
+- Módulos para outras stacks — linguagens, plataformas como `android`, frameworks —, com a variante de tipo complexo de cada uma.
 - Verificação mecânica opcional (comando `doctor`) se a conformidade derivar na prática.
 - Página de licença própria no `human_guide`, se a seção no README se mostrar insuficiente.
 - Replay local do `release.yml` limitado à validação de tag, se um projeto com release assinado precisar.
@@ -648,10 +694,20 @@ A detecção continua considerando apenas `pom.xml`.
 | R85 | Permitir `docs/dependencies.md` no layout de `docs/`, sem instalação pelo `aii` e com convergência no próximo toque | must |
 | R86 | Entregar em `2.1.0`, sem bump, sem tag, sem mudança em `bin/aii`/lock e sem editar teste existente | must |
 | R87 | Fixar a matriz classe → declaração nativa canônica, com o inventário apontando para ela | must |
+| R88 | Aceitar `--module M` repetível em `install` e `update`, aditivo como `--lang` era | must |
+| R89 | Recusar `--lang` com exit 2 e mensagem que nomeia `--module` | must |
+| R90 | Gerenciar módulos em `modules/<mod>/INSTRUCTIONS.md`, com identificador `^[a-z0-9-]+$`, e não distribuir `languages/` na 3.0.0 | must |
+| R91 | Aceitar `languages/<mod>/INSTRUCTIONS.md` como caminho legado na leitura do lock, escrevendo sempre `modules/` | must |
+| R92 | Migrar no `update`: remover o arquivo legado não modificado, conflitar quando modificado, gravar `.bak` com `--force` e podar diretório vazio | must |
+| R93 | Manter `install` e `update` para as tags v1.0.0–v2.1.0 com fallback `modules/` → `languages/`, preferindo `modules/` | must |
+| R94 | Definir módulo como stack em `core/README.md` (`## MODULES`) e ajustar `core/design.md`, sem módulo novo | must |
+| R95 | Documentar `--module` e a migração no `human_guide` `en`/`pt-BR`, com paridade | must |
+| R96 | Renomear flag, caminho e nomes de teste nos três arquivos de teste e acrescentar o caso de `--lang` recusado em `tests/cli.bats` | must |
+| R97 | Entregar em `3.0.0` (major, D38) sem tocar `VERSION`; o corte é ato separado (D147) | must |
 
 ## 7. Requisitos não-funcionais
 
-- Linux, shell POSIX; sem dependência de runtime além dos utilitários do SO declarados por nome (`sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, `mv`).
+- Linux, shell POSIX; sem dependência de runtime além dos utilitários do SO declarados por nome (`sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp`, `mv`).
 - Instalação determinística: mesma versão e mesmos arquivos produzem o mesmo resultado.
 - `check` e `diff` funcionam offline; apenas buscar versões novas exige rede.
 - Instalar duas vezes a mesma versão não altera nenhum arquivo.
@@ -710,6 +766,17 @@ A detecção continua considerando apenas `pom.xml`.
 - Nenhum segredo novo é lido e configuração de MCP nunca é versionada com token.
 - Consumidores convergem no próximo toque material; não há migração em massa nem script de migração.
 - `shfmt` continua pinado por checksum; `bats` e `shellcheck` usam versão mínima declarada, porque a versão empacotada varia por distribuição.
+- `--lang` não existe a partir da 3.0.0; a única resposta é exit 2 com mensagem que nomeia `--module`.
+- Nenhuma versão a partir da 3.0.0 distribui `languages/`; o caminho legado existe só em tag ≤ `v2.1.0` e em repositório instalado por ela.
+- O `aii` nunca escreve caminho legado, exceto ao instalar uma tag que só tem `languages/`.
+- Depois do `update` para 3.0.0, um repositório tem no máximo um caminho por módulo, sempre `modules/`.
+- A migração é offline, atômica e usa só o `git` do clone do pacote, como o resto do `update`.
+- Diretório vazio é removido com `rmdir`; `rm -rf` continua proibido, e conteúdo não gerenciado em `languages/` nunca é apagado nem tratado como erro.
+- O lock não muda de formato nem de chave: já é `module=<nome>`.
+- `java` continua o único módulo distribuído; `android` é exemplo de identificador válido, não de conteúdo.
+- A renomeação não adiciona dependência, comando, alvo ou arquivo gerenciado novo.
+- `make lint`, `make test`, `make docs` e `make deps-check` continuam sendo a verificação; nenhum alvo novo.
+- A ausência de `languages/` e de `--lang` na árvore é verificada por revisão e pela execução do CLI, não pelo `docs-check` (extensão em aberto).
 
 ## 8. Critérios de aceitação
 
@@ -724,7 +791,7 @@ A detecção continua considerando apenas `pom.xml`.
 - [ ] AC-9: `aii status` a partir de uma raiz configurada lista todo repositório com lock, com versão e estado.
 - [ ] AC-10: `aii update` de `vA` para `vB` troca arquivos, lock e bloco gerenciado, sem tocar em arquivos não gerenciados.
 - [ ] AC-11: nenhum comando além de buscar versão nova acessa a rede.
-- [ ] AC-12: `aii install --lang java` instala `languages/java/` e o lista no bloco; sem `--lang`, o módulo não é instalado.
+- [ ] AC-12: `aii install <repo> --module java` instala `modules/java/INSTRUCTIONS.md` e lista `java` no bloco; sem `--module`, nenhum módulo é instalado; `--lang java` sai 2 com `unknown option: --lang (use --module)`.
 - [ ] AC-13: `aii check` sai 0 em repositório intacto, 1 com divergência e 4 quando a configuração não existe.
 - [ ] AC-14: `install` em repositório com `AGENTS.md` existente preserva todo o conteúdo fora dos marcadores.
 - [ ] AC-15: `install` sobre `.ai-instructions/` sem lock aborta com código 3 sem alterar arquivos; `--adopt` registra a versão e reporta os arquivos existentes como modificados.
@@ -733,13 +800,13 @@ A detecção continua considerando apenas `pom.xml`.
 - [ ] AC-18: o CI falha quando a paridade `en`/`pt-BR` quebra ou um link relativo não resolve.
 - [ ] AC-19: `release.yml` falha quando a tag não coincide com `VERSION`.
 - [ ] AC-20: o bootstrap documentado (clone, symlink, `aii init`) deixa `aii check` funcional em um repositório novo.
-- [ ] AC-21: `languages/java/INSTRUCTIONS.md` mantém as três regras de stack: groupId `dev.georgejr`, Maven e Java 21.
+- [ ] AC-21: `modules/java/INSTRUCTIONS.md` mantém as três regras de stack: groupId `dev.georgejr`, Maven e Java 21.
 - [ ] AC-22: `core/documentation.md` não menciona `for_peoples` e exige `docs/design/DESIGN.md` e `docs/human_guide/{en,pt-BR}/`, tratando `docs/spec/` como opcional.
 - [ ] AC-23: `docs/human_guide/{en,pt-BR}` do pacote existem, com paridade e switcher resolvendo; `tests/docs-check.sh` valida `human_guide` e `make test` fica verde com `core/LICENSE.md` presente.
 - [ ] AC-24: `core/design.md`, `core/environment.md`, `core/licensing.md`, `core/change-control.md` e `core/LICENSE.md` existem; `core/README.md` lista os quatro em DOCUMENTS e o template em TEMPLATES com a instrução de cópia.
 - [ ] AC-25: `aii install` de `v2.0.0` instala os dez arquivos de `core/` e o lock os lista com hash; nenhum arquivo de `bin/` mudou nesta release.
 - [ ] AC-26: `core/design.md` define early return com limite de dois níveis e proibição de `else` após saída, DIP como dependência de interface e DI por construtor, e desvio de SOLID com parada e registro em `DESIGN.md`.
-- [ ] AC-27: `languages/java/INSTRUCTIONS.md` mantém groupId, Maven e Java 21 e adiciona `ComplexType<T>` com `value`, `withValue`, `validate`, `isValid`, `toString`, fábrica que rejeita valor inválido, ausência de setter e exemplo `Email`.
+- [ ] AC-27: `modules/java/INSTRUCTIONS.md` mantém groupId, Maven e Java 21 e adiciona `ComplexType<T>` com `value`, `withValue`, `validate`, `isValid`, `toString`, fábrica que rejeita valor inválido, ausência de setter e exemplo `Email`.
 - [ ] AC-28: `core/licensing.md` manda copiar `core/LICENSE.md` para `LICENSE` sem editar, exige seção License em inglês e em `pt-BR`, exige metadata por stack e proíbe cabeçalho por arquivo.
 - [ ] AC-29: `core/change-control.md` exige confirmação prévia para qualquer edição de teste existente, libera teste novo e registra `Approved-by` no corpo do commit.
 - [ ] AC-30: `core/change-control.md` lista os contratos de D57 e o processo de D58, incluindo `!` e `BREAKING CHANGE`.
@@ -767,7 +834,7 @@ A detecção continua considerando apenas `pom.xml`.
 - [x] AC-52: `docs/human_guide/en/README.md` e `docs/human_guide/pt-BR/README.md` têm a mesma ordem de títulos, sem badges e sem preview, com paridade e links relativos resolvendo. — títulos e níveis idênticos; `make docs` exit 0.
 - [x] AC-53: nenhum arquivo gerenciado novo e nenhuma mudança em `bin/aii`; `git ls-tree` de `core/` continua com os mesmos nomes e `make lint`, `make test` e `make docs` ficam verdes sem editar teste existente. — `git status` com 7 `.md`; `make lint`, `make test` (59/59) e `make docs` exit 0.
 - [x] AC-54: o esqueleto não contém `LICENSE.md`, `{nome_da_licença}`, `docs/human_guide/images/` nem badge em repositório sem remote público; a seção `License` repete literalmente a frase de `core/licensing.md`. — `grep` sem ocorrência; frase idêntica a `licensing.md:22`.
-- [x] AC-55: `VERSION` permanece `2.1.0` e nenhuma tag `v2.1.0` é criada neste ciclo. — `VERSION` 2.1.0; `git tag --list 'v2.1.0'` vazio.
+- [x] AC-55: `VERSION` permanece `2.1.0` e nenhuma tag `v2.1.0` é criada neste ciclo. — `VERSION` 2.1.0; `git tag --list 'v2.1.0'` vazio à época; a tag foi publicada depois (D176).
 - [x] AC-56: as mudanças de spec ficam em um commit `docs(spec):` com apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`; a implementação fica em um segundo commit `docs:`, com os cinco arquivos do ciclo. — branch `docs/root-readme-model`.
 - [ ] AC-57: `core/figma.md` existe, `core/README.md` o lista em DOCUMENTS, `core/documentation.md` e `core/design.md` o referenciam por link relativo que resolve, e `make docs` fica verde.
 - [ ] AC-58: `core/figma.md` abre declarando a referência como contrato, define a categoria placeholder com parada e pergunta obrigatórias, e proíbe preencher lacuna com paleta, tipografia, ícones ou navegação de framework.
@@ -807,11 +874,27 @@ A detecção continua considerando apenas `pom.xml`.
 - [x] AC-93: `scripts/deps-check.sh` roda offline e sem Docker, verifica as cinco asserções de D168 e nomeia arquivo e linha em toda falha; `make deps-check` existe e o CI o executa no job `Lint` depois de `scripts/install-tools.sh`. — `sh scripts/deps-check.sh` exit 0 no repositório real; as cinco asserções falham nomeando `arquivo:linha` na matriz de injeção; `make deps-check` e o job `Lint` após `scripts/install-tools.sh`.
 - [x] AC-94: o inventário é o registro único de licença e origem de assets e ferramentas do agente; `TOKENS.md` e `licensing.md` apontam para ele; ferramenta do agente é `Scope: dev` e opcional; configuração de MCP fica fora do repositório e nunca versionada com token. — inventário como registro único de licença e origem; ferramentas de agente com `Scope: dev`; MCP fora do repositório.
 - [x] AC-95: `core/documentation.md` permite `docs/dependencies.md` no layout e na DoD, o `aii` não instala o arquivo, e `docs/human_guide/{en,pt-BR}/installation.md` resume e linka o inventário sem duplicar, com paridade e `make docs` verde. — `core/documentation.md` com o layout e a DoD; guias `en` e `pt-BR` linkando o inventário; `make docs` exit 0.
-- [x] AC-96: `README.md` e as duas páginas de instalação declaram os utilitários do pacote por nome — `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `mkdir`, `cp`, `mv` — com a nota de que vêm do SO. — os 15 utilitários nomeados em `README.md` e nas duas páginas de instalação.
+- [x] AC-96: `README.md` e as duas páginas de instalação declaram os utilitários do pacote por nome — `sh`, `git`, `sha256sum`, `diff`, `awk`, `sed`, `head`, `paste`, `tr`, `mktemp`, `cat`, `rm`, `rmdir`, `mkdir`, `cp`, `mv` — com a nota de que vêm do SO. — os 15 utilitários nomeados em `README.md` e nas duas páginas de instalação; `rmdir` acrescentado no ciclo v8 (D191).
 - [x] AC-97: `core/dependencies.md` publica Definition of Done e proibições de D172, incluindo o anúncio ao usuário **antes** da instalação e o `deps-check` verde. — DoD com o anúncio antes da instalação e o `deps-check` verde, mais as sete proibições.
 - [x] AC-98: o pacote cumpre a própria regra: inventário completo, declaração nativa para cada entrada, `tools.txt` como fonte única, `deps-check` verde no CI e a imagem `catthehacker/ubuntu:act-latest` declarada como flutuante com a marca `allow-floating`, sem editar `tests/ci-local.bats`. — inventário completo, `catthehacker/ubuntu:act-latest` com `allow-floating`, `deps-check` verde e `tests/ci-local.bats` intacto.
-- [x] AC-99: `VERSION` permanece `2.1.0`, `git tag --list 'v2.1.0'` está vazio, `bin/aii` e o formato do lock não mudam, e `make lint`, `make test`, `make docs` e `make deps-check` ficam verdes sem editar teste existente. — `VERSION` 2.1.0, `git tag --list 'v2.1.0'` vazio, `bin/aii` e lock sem diff; `make lint`, `make test` (79/79), `make docs` e `make deps-check` verdes.
+- [x] AC-99: `VERSION` permanece `2.1.0`, `git tag --list 'v2.1.0'` está vazio, `bin/aii` e o formato do lock não mudam, e `make lint`, `make test`, `make docs` e `make deps-check` ficam verdes sem editar teste existente. — `VERSION` 2.1.0, `git tag --list 'v2.1.0'` vazio, `bin/aii` e lock sem diff; `make lint`, `make test` (79/79), `make docs` e `make deps-check` verdes — superado: a tag `v2.1.0` foi publicada depois (D176).
 - [x] AC-100: `tests/dependencies.bats` é novo e autocontido, cobre as cinco asserções e o parse de `tools.txt` com stubs, sem Docker e sem rede; nenhum teste existente é editado (D56). — `tests/dependencies.bats` novo com 20 testes, sem Docker e sem rede; nenhum teste existente alterado.
+- [x] AC-101: `bin/aii` não tem `is_lang` nem aceita `--lang` como opção válida; a ajuda anuncia `--module L` em `install` e `update`; o identificador de módulo é validado por `^[a-z0-9-]+$`. A string `languages/` aparece somente na validação do lock legado (D180), no fallback de árvore de tag (D182) e na remoção/poda da migração (D181) — nunca na construção do caminho de instalação —, e a única menção a `--lang` no arquivo é a mensagem de erro de AC-102. — `is_module` em `bin/aii:70`; ajuda em `:32-33`; `languages/` em `:89` (lock), `:148` (fallback), `:338` (fallback), `:750` e `:752` (remoção/poda); `--lang` só em `:433-434` e `:513-514`.
+- [x] AC-102: `--module` é repetível e aditivo em `install` e `update`; `--lang java` sai 2 com `unknown option: --lang (use --module)`; `--module android` sem módulo na árvore sai 2 com `unknown module: android`. — `tests/cli.bats:59-73` prova os três: `--module java` instala, `--lang` sai 2 com a mensagem literal, `--module android` sai 2 com `unknown module:`.
+- [x] AC-103: a árvore do pacote tem `modules/java/INSTRUCTIONS.md` e não tem `languages/`; `git ls-tree` de `modules/` lista o módulo `java`. — `modules/java/INSTRUCTIONS.md` presente, `languages/` ausente da árvore de trabalho; `git diff --cached -M` mostra o rename com 0 inserções e 0 remoções, e o sha256 do arquivo é idêntico ao blob antigo (`e5e11f6e…`).
+- [x] AC-104: em repositório com lock legado (`languages/java/INSTRUCTIONS.md`), `aii check` sai 0 e imprime `ok`, `aii diff` mostra o diff e `aii status` lista o repositório, todos sem exit 5. — `tests/modules.bats` "a legacy lock keeps check, diff and status working" (`ok 64`), sobre pack falso próprio com tag `languages/`.
+- [x] AC-105: `aii update` de lock legado para 3.0.0 instala `modules/java/INSTRUCTIONS.md`, regrava o lock sem nenhum `languages/`, apaga o arquivo legado não modificado e o diretório `languages/` vazio, e deixa o bloco com `Installed modules: java.` — `tests/modules.bats` "update migrates a legacy layout to modules and prunes the empty directory" (`ok 65`).
+- [x] AC-106: com `languages/java/INSTRUCTIONS.md` modificado, o `update` para 3.0.0 sai 3 com `conflict: languages/java/INSTRUCTIONS.md` sem alterar nenhum arquivo; com `--force`, grava `languages/java/INSTRUCTIONS.md.bak` e conclui a migração. — `tests/modules.bats` "a modified legacy file blocks the update and --force keeps a backup" (`ok 66`), com a mensagem de conflito literal.
+- [x] AC-107: `install --version v2.1.0 --module java` instala `languages/java/INSTRUCTIONS.md` pelo fallback e grava lock legado; `install` numa tag cuja árvore tem `modules/` instala `modules/java/INSTRUCTIONS.md`. — `tests/modules.bats` "installing an old tag falls back to languages and a new tag installs modules" (`ok 67`) e "when a tag has both trees modules wins over languages" (`ok 69`), que fixa a precedência da D182.
+- [x] AC-108: `check`/`diff`/`status`/`update` em repositório com lock legado nunca escrevem caminho legado novo; depois do `update`, o lock só tem `modules/`. — `ok 65`, `ok 67` e `ok 69` asseveram o lock sem `languages/`; o caminho de escrita só é montado por `tag_managed_files`, que prefere `modules/`.
+- [x] AC-109: `core/README.md` tem a seção `## MODULES` definindo módulo como stack — linguagem, plataforma como `android`, runtime ou combinação — e `core/design.md` fala de "the module for the stack"; nenhum dos dois cita `languages/` ou "language module". — `core/README.md:29-30` e `core/design.md:4,41`; `grep` sem ocorrência nos dois arquivos.
+- [x] AC-110: `docs/human_guide/{en,pt-BR}/{README,installation,usage}.md` usam `--module` e `modules/`, com paridade e switcher resolvendo, e `installation.md` e `usage.md` dos dois lados trazem a nota de migração (`--lang` removido, migração no `update`, `--force` para arquivo modificado); `make docs` verde. — notas em `en/installation.md:87`, `en/usage.md:144`, `pt-BR/installation.md:87` e `pt-BR/usage.md:144`; `make docs` exit 0.
+- [x] AC-111: `AGENTS.md`, `README.md`, `core/README.md` e `core/design.md` citam `modules/` e `--module` e não citam `languages/` nem `--lang`; nos seis arquivos do `human_guide`, `--lang` e `languages/` aparecem somente na nota de migração, nunca como uso recomendado; fora desses arquivos, só `bin/aii` (D180), `tests/` e o `Kickoff.md` histórico citam as formas antigas. — `grep -rl` fora de `docs/spec/` retorna apenas os quatro arquivos de guia (nota de migração), `bin/aii`, `tests/cli.bats`, `tests/modules.bats` e `core/documentation.md:141`, que é a URL do badge `github/languages/count`, não um caminho do pacote.
+- [x] AC-112: `tests/install.bats`, `tests/java.bats` e `tests/helpers.bash` usam `--module` e `modules/` sem asserção afrouxada, e `tests/cli.bats` ganha o caso de `--module` funcionando e `--lang` saindo 2; `make test` verde. — diff dos quatro arquivos é renomeação pura: cada asserção original preservada, incluindo `[ ! -d .../modules ]`, `grep -qx 'module=java'` e `Installed modules: none.`; `make test` exit 0, 86/86.
+- [ ] AC-113: o commit de implementação leva `!`, `BREAKING CHANGE: --lang replaced by --module; languages/ replaced by modules/` e `Approved-by: George, 2026-12-09`. — pendente: nada foi commitado; o ato de commit é do usuário.
+- [x] AC-114: `VERSION` continua `2.1.0`, `git tag --list 'v3.0.0'` está vazio, e `make lint`, `make test`, `make docs` e `make deps-check` ficam verdes. — `VERSION` 2.1.0, `git tag --list 'v3*'` vazio, os quatro alvos com exit 0 e `make test` em 86/86.
+- [x] AC-115: um repositório migrado não tem nenhum arquivo `languages/*` restante que o `aii` tenha instalado, e conteúdo não gerenciado ali permanece intocado. — `tests/modules.bats` "unmanaged content under languages survives the update" (`ok 68`): `languages/local/notes.txt` sobrevive e o arquivo legado gerenciado some.
+- [x] AC-116: `docs/dependencies.md` declara `rmdir` como `3. System command`, escopo `runtime`, `Declared in: README.md:Runtime utilities`, licença `n/a (OS-provided)`, rede `none`, e `README.md` e as duas páginas de instalação o citam na lista de utilitários; `make deps-check` verde. — `docs/dependencies.md:38` na ordem alfabética entre `rm` e `sed`; `rmdir` nas listas de `README.md:11,38`, `en/installation.md` e `pt-BR/installation.md`; `make deps-check` exit 0.
 
 ## 9. Restrições
 
@@ -840,6 +923,12 @@ A detecção continua considerando apenas `pom.xml`.
 - Ferramenta do agente é opcional e fora do caminho de build, teste e execução; configuração de MCP nunca é versionada com token.
 - A imagem do `act` continua flutuante e declarada como tal; pinar por digest exigiria editar `tests/ci-local.bats` (D56).
 - Consumidores adotam o inventário no próximo toque material, sem migração em massa e sem script de migração.
+- A tag `v2.1.0` está publicada no remote, é imutável e não é movida por este ciclo (D176).
+- A release da 3.0.0 é ato separado (D147); este ciclo não cria tag nem altera `VERSION`.
+- `languages/` só existe em tags ≤ `v2.1.0`; a árvore da 3.0.0 não a tem.
+- A migração é por repositório, no `update`; não há script, laço ou migração em massa.
+- O módulo `android` é exemplo de identificador; nenhum conteúdo de plataforma é escrito neste ciclo.
+- O caminho legado é aceito para leitura por tempo indeterminado, porque fixar `--version` antiga continua sendo operação válida (D182).
 
 ## 10. Decisões
 
@@ -849,7 +938,7 @@ A detecção continua considerando apenas `pom.xml`.
 | D2 | Dor principal é a deriva entre cópias | É o que um pacote resolve; aderência é problema distinto |
 | D3 | Usuário primário é o desenvolvedor solo com agentes | Mantém governança pequena |
 | D4 | Sucesso medido por instalação/atualização sem edição manual | Verificável por comando |
-| D5 | Núcleo agnóstico de stack, com módulos de linguagem | Permite crescer sem inflar todo projeto |
+| D5 | Núcleo agnóstico de stack, com módulos opcionais de stack (termo ampliado em D179: linguagem, plataforma, runtime ou combinação) | Permite crescer sem inflar todo projeto |
 | D6 | Sem migração de cópias existentes | Controle começa na adoção |
 | D7 | Repositório git próprio com tags `vX.Y.Z` | Instalação reproduzível e detecção de divergência |
 | D8 | Conteúdo vendorizado + bloco gerenciado em `AGENTS.md` | Arquivos reais visíveis em qualquer clone, inclusive raso |
@@ -862,7 +951,7 @@ A detecção continua considerando apenas `pom.xml`.
 | D15 | "Ignorar" vale só na execução corrente | Decisão do usuário; risco de alerta repetido aceito |
 | D16 | Atualização abortiva, com `--force` e backup | Evita estado parcial de versões |
 | D17 | Descoberta por varredura, sem registro global | Registro ficaria desatualizado |
-| D18 | `core/` + `languages/<lang>/` + `bin/` + `docs/` | Torna o conjunto gerenciado explícito |
+| D18 | `core/` + `languages/<lang>/` + `bin/` + `docs/` (caminho de módulo substituído por `modules/<nome>/` em D178) | Torna o conjunto gerenciado explícito |
 | D19 | Java é a única linguagem do MVP | É a stack real; módulos novos são pastas novas |
 | D20 | Módulos declarados no install, detecção só sugere | Contexto previsível e comportamento estável |
 | D21 | `VERSION` na raiz, validado contra a tag | String instalável sem git; regra já existente |
@@ -1016,6 +1105,23 @@ A detecção continua considerando apenas `pom.xml`.
 | D172 | DoD inclui o anúncio ao usuário antes da instalação; proibições fechadas em sete itens | A DoD é lida antes de encerrar; sem o anúncio, a instalação silenciosa continua aberta |
 | D173 | Para consumidores, a fonte única é o arquivo nativo da stack; `tools.txt` é a implementação do pacote | A regra não inventa formato onde o ecossistema já tem um; o pacote é a exceção declarada |
 | D174 | Matriz de declaração nativa por classe, uma canônica por classe | Consolida D152, D158, D163 e D167; o inventário aponta, não substitui |
+| D176 | A `v2.1.0` é release publicada, imutável e encerrada; o ciclo v8 não a altera | Tag já no remote e ciclo concluído; tag publicada não se move (D44, D147) |
+| D177 | `--module` substitui `--lang` sem alias; `--lang` sai 2 com dica | Duas grafias custam ajuda, parse, teste e doc em dobro; a troca já é major (D38) |
+| D178 | `modules/<nome>/INSTRUCTIONS.md`, um arquivo por módulo, identificador `^[a-z0-9-]+$` | Mantém o contrato do lock e a montagem de caminho; a regex já aceita `android` |
+| D179 | Módulo = regras para uma stack (linguagem, plataforma, runtime ou combinação); sem módulo novo | Sem a definição a pasta `modules/` fica sem justificativa; `android` é exemplo, não entrega |
+| D180 | Caminho legado `languages/<mod>/INSTRUCTIONS.md` aceito só na leitura do lock; escrita sempre `modules/` | Todo repositório instalado por v1.0.0–v2.1.0 tem esse caminho; sem aceite, `check` sai 5 |
+| D181 | Migração pelo `do_update` existente, mais poda de diretório vazio com `rmdir`, sem `-r` | O mecanismo atômico já existe e protege arquivo modificado; sem poda a pasta fica vazia e visível |
+| D182 | Fallback de tag `modules/` → `languages/`, com `modules/` vencendo | AC-34 exige `v1.0.0` instalável; fixar versão antiga continua válido |
+| D183 | Entrega em `3.0.0` (major) com nota de migração em `en` e `pt-BR` | Contrato de comando alterado contra release publicada; o número avisa se atualizar é seguro |
+| D184 | Autorizada a edição de três arquivos de teste e um caso novo em `tests/cli.bats`; sem afrouxar asserção | D56; a renomeação não acontece sem editar teste, e o caso novo prova que `--lang` morreu com mensagem |
+| D185 | Varredura dos dez arquivos de texto, em paridade e no mesmo commit | Texto que ensina flag inexistente é o defeito mais caro de achar depois |
+| D186 | O ciclo não toca `VERSION` nem cria tag; o corte é ato separado | D147 proíbe misturar `chore(release)` com feature |
+| D187 | SPEC reescrito de forma coerente, com ACs corrigidos e novos | SPEC contraditório vira bug no build; "superseded" duplicaria lista sem ganho |
+| D188 | Aprovação do SPEC do ciclo v8 pelo usuário em 2026-12-09; implementação liberada | Fim do kickoff; a fronteira de execução está declarada e nada fica silenciosamente assumido |
+| D189 | AC-101 e AC-111 corrigidos: `bin/aii` pode citar `languages/` só onde D180 exige, e os guias mencionam `--lang` só na nota de migração | AC-101 como escrito contradizia R91/D180 e AC-111 contradizia AC-110; a proibição vale para uso e caminho de escrita, não para toda string |
+| D190 | Autorizado o arquivo novo `tests/modules.bats`, autocontido, para legado e migração | Os AC-104–AC-107 e AC-115 não têm prova possível num pack falso que passa a ter `modules/`; arquivo novo não edita nem afrouxa teste existente |
+| D191 | `rmdir` é declarado em `docs/dependencies.md` e nas listas de utilitários, em vez de trocar por `rm -d` | A poda da D181 precisa de `rmdir`; `rm -d` é extensão não-POSIX; a regra de dependências exige declarar o que o CLI executa |
+| D192 | O usuário autorizou explicitamente o corte da `3.0.0`: commit de implementação, `chore(release)` com `VERSION` 3.0.0 e tag anotada `v3.0.0`; o push é do usuário | D147 exige pedido explícito para cada ato do corte; a tag nasce local e a publicação fica com o dono do repositório |
 
 ## 11. Riscos
 
@@ -1080,6 +1186,13 @@ A detecção continua considerando apenas `pom.xml`.
 | Ferramenta do agente ser tratada como requisito do projeto | Médio | `Scope: dev`, opcional, e ausência relatada, nunca compensada (D124, D169) |
 | Inventário duplicar o lockfile e divergir das transitivas | Médio | Só diretas no inventário; lockfile é a declaração das transitivas (D157) |
 | Mudança de lockfile passar sem revisão de licença | Alto | Revisão obrigatória do lockfile e bloqueio de transitiva nova com licença incompatível |
+| Script ou comando antigo do consumidor usar `--lang` e quebrar | Médio | Exit 2 imediato com mensagem que nomeia `--module`; nota de migração no guia |
+| `languages/` residual (diretório não vazio) confundir agente | Baixo | Poda de diretório vazio; conteúdo não gerenciado permanece e o bloco não aponta para ele |
+| Lock legado conviver com `modules/` no mesmo repositório | Alto | `update` remove e regrava o lock numa passada atômica; `check` valida hash do caminho registrado |
+| Instalar tag antiga por engano depois da renomeação | Baixo | Fallback preserva o comportamento da tag; a doc ensina `--module` e a versão corrente |
+| `--module` ser lido como "módulo Java" | Baixo | `core/README.md` define módulo como stack, com `android` de exemplo |
+| Release major sem nota de migração | Alto | AC-110 e D58 exigem a nota em `en` e `pt-BR` no mesmo change |
+| Renomeação deixar `languages/` em consumidor para sempre | Médio | `update` migra na primeira execução; AC-115 prova que nada instalado pelo `aii` sobra |
 
 ## 12. Questões em aberto
 
@@ -1105,6 +1218,9 @@ A detecção continua considerando apenas `pom.xml`.
 | Distribuir um checker genérico de dependências por stack? | O pacote entrega a regra e a DoD; um checker genérico seria outro produto (D160) | usuário | primeiro consumidor que pedir verificação mecânica |
 | Adotar SBOM ou scanner de licença depois desta regra? | O inventário dá a base, mas a geração é non-goal deste ciclo | usuário | primeira exigência de auditoria externa |
 | Migrar os consumidores existentes para o inventário no próximo toque? | Nenhum script migra; cada projeto declara o seu quando tocar dependências | usuário | próximo toque em cada repositório |
+| Estender o `docs-check` para falhar quando `languages/` ou `--lang` reaparecerem? | Hoje a ausência é verificada por revisão e pelo CLI; a checagem mecânica exigiria editar `tests/docs-check.sh` (D56) | usuário | próxima edição autorizada de teste |
+| Remover o caminho legado do `validate_lock_path` algum dia? | Aceitá-lo mantém código morto; removê-lo impede reinstalar tag antiga | usuário | quando nenhum repositório estiver em ≤ `v2.1.0` e o fallback puder cair junto |
+| Módulo `android`: qual marcador de detecção? | A pasta comporta o nome, mas detecção só sugere (D20) e sem regra escrita não há o que detectar | usuário | primeiro projeto Android |
 
 ## 13. Histórico de mudanças
 
@@ -1149,3 +1265,12 @@ A detecção continua considerando apenas `pom.xml`.
 | 2026-12-09 | Rodada 2: oito colunas, `Scope`/`Network`, ciclo de vida sem `deprecated`, licença obrigatória, `tools.txt`, cinco asserções do checker, inventário como registro único, layout e convergência, utilitários por nome e DoD | Procedimento, esquema e verificação acordados |
 | 2026-12-09 | Rodada 3: confirmação dos requisitos, critérios, riscos, questões em aberto, versão e fronteira de execução | Confirmação explícita do usuário |
 | 2026-12-09 | Aprovação do usuário; status alterado para aprovado (ciclo v7) | Fim do kickoff do ciclo v7; implementação liberada (D175) |
+| 2026-12-09 | Ciclo v8: `--module` no lugar de `--lang` e `modules/` no lugar de `languages/`; entrega em 3.0.0 | Pedido do usuário; o nome da pasta não comporta plataforma como `android` |
+| 2026-12-09 | Premissa registrada: `v2.1.0` publicada, imutável e com o conteúdo de v4–v7 | Correção do enquadramento pelo usuário (D176) |
+| 2026-12-09 | Status volta a "em aprovação" até o aceite do ciclo v8 | Ciclo novo exige aprovação explícita |
+| 2026-12-09 | Rodada 1: remoção limpa de `--lang`, `modules/<nome>/INSTRUCTIONS.md`, módulo como stack, lock legado de leitura, migração no `update` com poda, fallback de tag, 3.0.0, autorização de testes, varredura de texto, release separada | Contrato, migração e versão acordados (D177–D187) |
+| 2026-12-09 | Rodada 2: confirmação de R88–R97, AC-101–AC-115, riscos, questões em aberto, versão e fronteira de execução | Confirmação explícita do usuário |
+| 2026-12-09 | Aprovação do usuário; status alterado para aprovado (ciclo v8) | Fim do kickoff do ciclo v8; implementação liberada (D188) |
+| 2026-12-09 | AC-101 e AC-111 corrigidos antes da implementação | Contradiziam R91/D180 e AC-110; a proibição vale para uso e escrita, não para toda string (D189) |
+| 2026-12-09 | Implementação do ciclo v8 concluída e verificada: 86/86 testes, quatro alvos verdes | `feat!` com `BREAKING CHANGE` e `Approved-by` (D177–D192) |
+| 2026-12-09 | Corte da `3.0.0` autorizado pelo usuário: `VERSION` 3.0.0 e tag anotada `v3.0.0` | Release major pedida explicitamente; o push fica com o usuário (D192) |

@@ -24,7 +24,7 @@ teardown_tmp() {
 make_pack() {
   PACK="$TEST_TMP/pack"
   mkdir -p "$PACK"
-  cp -R "$AII_ROOT/core" "$AII_ROOT/languages" "$AII_ROOT/README.md" "$AII_ROOT/VERSION" "$PACK/"
+  cp -R "$AII_ROOT/core" "$AII_ROOT/modules" "$AII_ROOT/README.md" "$AII_ROOT/VERSION" "$PACK/"
   (
     cd "$PACK" || exit 1
     git init -q -b main

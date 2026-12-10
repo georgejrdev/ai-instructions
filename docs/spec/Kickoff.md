@@ -1370,4 +1370,204 @@ O usuário aprovou o texto integral da regra de dependências explícitas: dono 
 - Consumidores adotam o inventário no próximo toque material, sem migração em massa. — confirmado por D170.
 - Nenhum scanner de CVE, licença ou SBOM é executado pela regra; licença é declaração, não verificação automática. — confirmado por D162.
 
+# Ciclo v8 — Módulos em vez de linguagens
+
+## Pedido
+
+**Data:** 2026-12-09
+
+`--module` no lugar de `--lang`. A pasta `languages/` desaparece e entra `modules/`, para abarcar coisas mais abstratas que uma linguagem — um módulo `android`, por exemplo, é plataforma, não linguagem.
+
+## Estado observado (fatos verificados no repositório)
+
+**CLI — `bin/aii`**
+- `:32-33` a ajuda anuncia `--lang L` em `install` e `update`.
+- `:70-72` `is_lang()` valida o identificador com `^[a-z0-9-]+$`; a regra já aceitaria `android`, `android-compose` e similares.
+- `:89` `validate_lock_path` aceita exatamente `core/<arquivo>.md` e `languages/<mod>/INSTRUCTIONS.md`; qualquer outro caminho no lock sai 5.
+- `:146` `tag_managed_files` monta `languages/<mod>/INSTRUCTIONS.md` e só inclui o arquivo se ele existir na árvore da tag.
+- `:204` `lock_modules` já valida a chave `module=`; `:230` já grava `module=%s`. **O formato do lock já diz "module"** — não há nada a renomear nele.
+- `:333-335` `validate_modules_exist` sai 2 com `invalid language module` / `unknown language module` e confere `<tag>:languages/<mod>/INSTRUCTIONS.md`.
+- `:414-417` e `:495-498` são os dois parse de `--lang`, um em `install` e um em `update`.
+- `:974-975` `promote --include-new` só aceita caminho novo em `core/*` ou `languages/*`, e a mensagem de erro nomeia as duas pastas.
+- `:729-738` `do_update` **já remove**, de forma atômica, todo arquivo gerenciado do lock antigo que não está no conjunto novo; com `--force`, grava `.bak` antes (`:687-699`). A troca de pasta em `update` não exige código novo de remoção.
+
+**Testes — edição exige autorização prévia (D56)**
+- `tests/install.bats:20,31,51,55,75-91,148-155` usam `--lang`, o caminho `languages/java` e nomes de teste com `--lang`.
+- `tests/java.bats:6,15` leem `languages/java/INSTRUCTIONS.md`.
+- `tests/helpers.bash:27` copia `languages` para o pack falso.
+- Nenhum teste verifica o texto da ajuda; `grep 'Usage:'` em `tests/` não retorna nada.
+
+**Regra, documentação e pacote**
+- `AGENTS.md:8` — "Language modules: [languages/](languages/)".
+- `README.md:27` — exemplo `aii install ... --lang java`.
+- `core/README.md:29-30` — seção `## LANGUAGE MODULES`, dona da regra: "A language module adds rules for one stack... `languages/<language>/INSTRUCTIONS.md`".
+- `core/design.md:4,41` — "the language module defines the concrete shape of a type".
+- `docs/human_guide/en/README.md:18,61` e `pt-BR/README.md:18,61`; `en/installation.md:43,46,51` e `pt-BR/installation.md:43,46,51`; `en/usage.md:28,34,35,43,77,139,142` e `pt-BR/usage.md` nas mesmas linhas. Paridade `en`/`pt-BR` é obrigatória.
+- `docs/dependencies.md` e `core/dependencies.md` não citam `languages/`.
+
+**Spec**
+- `SPEC.md:727` (AC-12), `:736` (AC-21), `:742` (AC-27), `:160` (conteúdo mínimo do módulo Java), `:865` (D18), `:526` (árvore do repositório), `:29` (caso de uso), `:59` (objetivo), `:121` (MVP), `:543-554` (Módulo Java e "Depois").
+- `Kickoff.md` tem 14 menções históricas a `languages/` e `--lang` (D18, D20, D50, D99…). O log é append-only: elas permanecem como registro do que foi decidido à época.
+
+**Versão — correção de fato**
+- `VERSION` = `2.1.0`.
+- As tags `v1.0.0`, `v2.0.0` e **`v2.1.0` existem** em `.git/refs/tags`; o reflog de `main` mostra o commit `chore(release): v2.1.0`. O SPEC (`AC-43`, `AC-55`, `AC-65`, `AC-99`) e o Kickoff (D111, D123, D162) tratam a `v2.1.0` como pendente — premissa vencida.
+- `v2.0.0` e `v2.1.0` são tags anotadas (a ref aponta para um objeto de tag, por isso o SHA difere do commit da release); `v1.0.0` é leve, como D44 registra. O alvo de uma tag anotada não é legível sem `git`; o usuário confirma que `v2.1.0` contém o conteúdo de v4, v5, v6 e v7.
+- Consequência pela D38: renomear `--lang` e o caminho gerenciado é *breaking* contra uma versão já publicada.
+
+## Limite deste ciclo
+
+Este ciclo escreve apenas `docs/spec/SPEC.md` e `docs/spec/Kickoff.md`. `bin/aii`, `tests/`, `AGENTS.md`, `README.md`, `core/README.md`, `core/design.md`, o `human_guide` e o `VERSION` são implementados por `lead`/`build` a partir da spec aprovada. Nenhum teste existente é editado sem autorização explícita (D56); como a renomeação de flag e caminho é contrato de comando (D57/D58), o commit exige `!` e `BREAKING CHANGE`.
+
+## Premissas estabelecidas pelo usuário
+
+**Data:** 2026-12-09
+
+O enquadramento do ciclo foi corrigido pelo usuário, como premissa, antes das respostas da Rodada 1:
+
+- A tag `v2.1.0` já existe, já foi enviada para o remote e o ciclo de desenvolvimento dela está fechado e concluído na prática.
+
+Consequências registradas:
+
+- A `2.1.0` não recebe mais conteúdo. A renomeação entra em uma release nova; a tag publicada é imutável (D44, D147) e não é refeita.
+- Todo consumidor instalado em `v1.0.0`, `v2.0.0` ou `v2.1.0` tem `languages/<mod>/INSTRUCTIONS.md` no lock e precisa continuar funcionando. O caminho legado no `validate_lock_path` (pergunta 4) deixa de ser opcional e passa a ser requisito de migração.
+- Pela D38, "contrato de comando alterado" é *breaking*: a release nova é major — `3.0.0` —, salvo a alternativa de manter `--lang` como alias depreciado e entregar em `2.2.0`.
+- O SPEC deixa de afirmar "tag `v2.1.0` pendente" e "`VERSION` permanece 2.1.0". O pacote passa a ter uma release publicada e a próxima é a primeira que contém a renomeação.
+- Como o projeto é publicado, mudança de contrato exige nota de migração no `docs/human_guide` nos dois idiomas (D58), além do `!` e do `BREAKING CHANGE` no commit.
+- O conteúdo dos ciclos v4, v5, v6 e v7 está **na tag `v2.1.0`**, commitado e publicado — confirmado pelo usuário. Não há conteúdo pendente para a release nova além do próprio ciclo v8, e a tag não é movida.
+
+**Decisões**
+- D176: A `v2.1.0` é release publicada, imutável e encerrada; o ciclo v8 não a altera e entrega em versão posterior. — motivo: premissa estabelecida pelo usuário; tag publicada não se move (D44, D147).
+
 ---
+
+## Rodada 1 — Contrato, migração e versão
+
+**Data:** 2026-12-09
+
+**Perguntas e respostas**
+
+1. Q: `--lang` some ou vira alias?
+   A: Remoção limpa. `--module` é o único nome; `--lang` sai 2 com `unknown option: --lang (use --module)`. Release major.
+2. Q: Forma do módulo na pasta?
+   A: `modules/<nome>/INSTRUCTIONS.md`, um arquivo por módulo, id `^[a-z0-9-]+$`.
+3. Q: O que "módulo" significa na regra?
+   A: Regras para uma stack — linguagem, plataforma (`android`), runtime ou combinação. `## MODULES` em `core/README.md`, "the module for the stack" em `core/design.md`. Nenhum módulo novo neste ciclo.
+4. Q: O lock antigo com `languages/` continua legível?
+   A: Sim, somente leitura; o `aii` só escreve `modules/`.
+   Comentário do usuário: "manter a pasta /languages existindo no projeto não pode conflitar ao mudar as regras de /module/java?" — esclarecido: o aceite é do **caminho no lock**, não da pasta. A árvore da 3.0.0 não tem `languages/`; a pasta só existe em tag ≤ v2.1.0 e em repositório instalado por ela, e o `update` a substitui de uma vez. Não há duas regras de `java` convivendo.
+5. Q: Migração no `update`?
+   A: Usar o comportamento atual — instala `modules/`, regrava o lock, apaga o `languages/<mod>/INSTRUCTIONS.md` não modificado. Modificado → `conflict:` e exit 3; `--force` → `.bak`.
+   Comentário do usuário: "parece que o CLI vai apagar /languages dos projetos ao atualizar, acho que é o recomendável" — confirmado, com dois limites: apaga só arquivo registrado no lock antigo e não modificado, e poda o diretório vazio com `rmdir`, nunca `rm -rf`, sem tocar em conteúdo não gerenciado.
+6. Q: Tags antigas seguem instaláveis?
+   A: Fallback `modules/` → `languages/`, com `modules/` vencendo quando houver os dois.
+7. Q: Versão?
+   A: `3.0.0` — a renomeação quebra compatibilidade com a `v2.1.0` publicada.
+8. Q: Autorização de testes (D56)?
+   A: Renomeação em `tests/install.bats`, `tests/java.bats` e `tests/helpers.bash` mais um caso novo em `tests/cli.bats`; nenhuma asserção afrouxada; `Approved-by`, `!` e `BREAKING CHANGE`.
+9. Q: Onde o texto muda?
+   A: Varredura completa nos dez arquivos, `en`/`pt-BR` no mesmo commit.
+10. Q: O que muda no SPEC?
+    A: Reescrita coerente — ACs atuais corrigidos, ACs novos, árvore, "Depois" e cabeçalho.
+11. Q: Release no ciclo?
+    A: Release separada (D147); o ciclo não toca `VERSION`. "Trabalhar com a v3" significa a versão especificada e o alvo do corte, não o corte dentro da entrega.
+
+Comentário do usuário sobre a 7: "vamos trabalhar com a v3, já que é uma decisão que quebra compatibilidade com a versão anterior".
+
+**Decisões**
+- D177: `--module` substitui `--lang` sem alias. `--lang` cai em `--*` e sai 2 com `unknown option: --lang (use --module)`. — motivo: o pedido é troca, não convivência; duas grafias custam ajuda, parse, teste e doc em dobro, e a troca já é major pela D38.
+- D178: O módulo é `modules/<nome>/INSTRUCTIONS.md`, um arquivo por módulo, identificador `^[a-z0-9-]+$` (`java`, `android`, `android-compose`). — motivo: mantém o contrato do lock e a função de montagem de caminho; a regex atual já aceita nome de plataforma.
+- D179: Módulo passa a significar regras para uma stack — linguagem, plataforma, runtime ou combinação. `core/README.md` ganha `## MODULES` e `core/design.md` fala de "the module for the stack". Nenhum módulo novo é distribuído. — motivo: sem essa definição a pasta `modules/` fica sem justificativa; `android` é exemplo de identificador, não conteúdo a escrever.
+- D180: `validate_lock_path` aceita `languages/<mod>/INSTRUCTIONS.md` como caminho legado **de leitura**; a escrita é sempre `modules/`. — motivo: todo repositório instalado por v1.0.0–v2.1.0 tem esse caminho no lock, e sem o aceite `check`, `diff`, `status` e `update` saem 5 antes de qualquer migração.
+- D181: A migração usa o comportamento que o `do_update` já tem — instala `modules/`, regrava o lock, remove o arquivo legado não modificado, conflita quando modificado e grava `.bak` com `--force` — e ganha a poda do diretório vazio com `rmdir`, sem `-r`. — motivo: o mecanismo atômico já existe e já protege conteúdo modificado; sem a poda a pasta `languages/` permaneceria vazia e visível.
+- D182: `tag_managed_files` e `validate_modules_exist` procuram `modules/` e, quando a tag não tem, `languages/`; com os dois, `modules/` vence. — motivo: AC-34 exige `v1.0.0` instalável, e fixar uma versão antiga continua sendo operação válida.
+- D183: A entrega é `3.0.0`, major pela D38, com nota de migração no `human_guide` nos dois idiomas. — motivo: contrato de comando alterado contra release publicada; o número é a única forma de o consumidor saber que atualizar não é seguro.
+- D184: Autorizada a edição de `tests/install.bats`, `tests/java.bats` e `tests/helpers.bash` (flag, caminho e nomes de teste) e o acréscimo de um caso em `tests/cli.bats` para `--module` e `--lang`. Nenhuma asserção é afrouxada; mudança de semântica para e pede autorização nova. — motivo: D56; a renomeação não acontece sem editar teste, e o caso novo é a única prova de que `--lang` morreu com mensagem.
+- D185: A varredura cobre `AGENTS.md`, `README.md`, `core/README.md`, `core/design.md` e os seis arquivos do `human_guide`, em paridade e no mesmo commit; zero `languages/` ou `--lang` fora do Kickoff histórico. — motivo: texto que ensina flag inexistente é o defeito mais caro de encontrar depois; paridade já é verificada por `make docs`.
+- D186: O ciclo não toca `VERSION` nem cria tag; a 3.0.0 é cortada depois, nos três atos da D147. — motivo: um ato de publicação por vez, e a D147 proíbe misturar `chore(release)` com feature.
+- D187: O SPEC é reescrito de forma coerente — AC-12/21/27 passam a `--module`/`modules/`, ACs novos cobrem flag, caminho, legado, migração, tags antigas e versão, e o cabeçalho, a árvore e "Depois" são corrigidos. — motivo: SPEC contraditório vira bug no build; marcar AC como superseded duplicaria lista sem ganho.
+
+**Adiado**
+- Implementação em `bin/aii`, `modules/`, testes, `core/` e `human_guide` — `lead`/`build`.
+- Corte da `v3.0.0` (`VERSION`, `chore(release)`, tag anotada, push) — pedido explícito (D147, D186).
+- Verificação mecânica da ausência de `languages/`/`--lang` no `docs-check` — questão em aberto.
+- Conteúdo de um futuro módulo `android` e seu marcador de detecção — primeiro projeto Android.
+
+---
+
+## Rodada 2 — Confirmação do SPEC
+
+**Data:** 2026-12-09
+
+**Pergunta e resposta**
+
+1. Q: O SPEC do ciclo v8 está pronto para aprovação — R88–R97, AC-101–AC-115, D176–D187, riscos, questões em aberto, versão e fronteira de execução — e libera a implementação?
+   A: "Aprovo."
+
+**Fronteira de execução aprovada**
+
+- **Pode alterar:** `bin/aii`; `modules/java/INSTRUCTIONS.md` (movido de `languages/java/INSTRUCTIONS.md`, conteúdo idêntico); `tests/install.bats`, `tests/java.bats`, `tests/helpers.bash` e um caso novo em `tests/cli.bats`; `AGENTS.md`, `README.md`; `core/README.md`, `core/design.md`; os seis arquivos de `docs/human_guide/{en,pt-BR}/{README,installation,usage}.md`.
+- **Não pode alterar:** `VERSION`; qualquer tag; `tests/docs-check.sh`, `tests/ci-local.bats`, `tests/dependencies.bats`; `docs/dependencies.md`; qualquer `core/*.md` fora de `README.md` e `design.md`; `scripts/`; `Makefile`; `.github/workflows/`.
+- **Nenhuma asserção existente pode ser afrouxada.** Mudança de semântica num teste existente para e pede autorização nova (D56, D184).
+- **Verificação obrigatória:** `make lint`, `make test`, `make docs` e `make deps-check` verdes; `grep` sem `languages/` nem `--lang` fora deste `Kickoff.md`; `git tag --list 'v3.0.0'` vazio.
+- **Commit:** `!` no cabeçalho, `BREAKING CHANGE: --lang replaced by --module; languages/ replaced by modules/` no corpo e `Approved-by: George, 2026-12-09`.
+- **Fora de escopo:** o corte da `v3.0.0` (`VERSION`, `chore(release)`, tag anotada, push) é ato separado (D147, D186).
+
+**Decisão**
+- D188: O SPEC do ciclo v8 foi aprovado pelo usuário em 2026-12-09 e a implementação está liberada dentro da fronteira acima. — motivo: fim do kickoff; a fronteira de execução está declarada e nada fica silenciosamente assumido.
+
+---
+
+**Fim do ciclo de especificação v8.** A implementação é do `lead`/`build`, a partir de `docs/spec/SPEC.md`.
+
+---
+
+## Emenda — AC-101 e AC-111
+
+**Data:** 2026-12-09
+
+Duas contradições apareceram na leitura de implementação e foram corrigidas antes de qualquer código:
+
+1. AC-101 dizia que `bin/aii` não contém `languages/`, mas R91/D180 exige que ele aceite `languages/<mod>/INSTRUCTIONS.md` na leitura do lock legado e D182 exige o fallback de árvore de tag. As duas coisas não cabem juntas.
+2. AC-111 exigia zero `--lang` nos seis arquivos do `human_guide`, mas AC-110 exige uma nota de migração que explique justamente que `--lang` não existe mais.
+
+Também ficou explícito o texto da mensagem: `--lang java` sai 2 com `unknown option: --lang (use --module)` — literal, para o teste poder asseverar.
+
+**Decisão**
+- D189: AC-101 passa a exigir que `bin/aii` não tenha `is_lang` nem trate `--lang` como opção, com `languages/` presente somente onde D180 manda (leitura do lock e fallback de tag) e a única menção a `--lang` sendo a mensagem de erro; AC-111 passa a exigir zero ocorrências em `AGENTS.md`, `README.md`, `core/README.md` e `core/design.md`, e nos guias só a nota de migração. — motivo: a proibição é sobre uso e caminho de escrita, não sobre a string; sem a correção, a implementação teria de violar R91 ou AC-110.
+
+---
+
+## Emenda 2 — `rmdir`, inventário e teste de migração
+
+**Data:** 2026-12-09
+
+Durante a implementação apareceram dois efeitos colaterais que a spec não previa:
+
+1. A poda da D181 usa `rmdir`, e o `deps-check` do próprio pacote recusa qualquer executável usado em `bin/aii` que não esteja em `docs/dependencies.md`. `make deps-check` saía 1 com `bin/aii:751: rmdir is used but not declared`, e o único teste vermelho era o que roda o checker no repositório real.
+2. Os AC-104–AC-107 e AC-115 exigem um repositório e uma tag com `languages/`, mas `tests/helpers.bash` passa a montar o pack falso a partir de `modules/`. Nenhum teste existente constrói pack legado, e editar um deles exigiria autorização nova.
+
+**Pergunta e resposta**
+
+1. Q: Declarar `rmdir` no inventário, trocar por `rm -d`, ou outra saída?
+   A: "A: declarar rmdir."
+
+**Decisões**
+- D190: Autorizado o arquivo novo `tests/modules.bats`, autocontido e sem Docker ou rede, com pack falso próprio — um tag com `languages/` e outro com `modules/` —, cobrindo lock legado, migração com poda, conflito, fallback de tag e conteúdo não gerenciado. — motivo: arquivo novo não edita nem afrouxa teste existente, e sem ele os ACs de migração ficariam só na revisão manual.
+- D191: `rmdir` entra em `docs/dependencies.md` como `3. System command`, escopo `runtime`, `Declared in: README.md:Runtime utilities`, licença `n/a (OS-provided)`, rede `none`, e passa a ser citado nas listas de utilitários do `README.md`, das duas páginas de instalação e das duas enumerações do SPEC. — motivo: a poda da D181 precisa de `rmdir`; `rm -d` é extensão não-POSIX e trocaria uma linha de inventário por um desvio silencioso da spec; a regra de dependências exige declarar o que o CLI executa.
+
+---
+
+## Corte da release — 3.0.0
+
+**Data:** 2026-12-09
+
+**Pedido do usuário:** "Commite e mude a versão para v3, pode criar a tag. Pushs eu faço."
+
+Os três atos da D147 foram executados nesta ordem: commit de implementação, `chore(release): v3.0.0` alterando somente `VERSION`, e tag anotada `v3.0.0` nesse commit. O push não foi feito — fica com o usuário, junto do `git push origin v3.0.0`.
+
+**Decisão**
+- D192: O corte da `3.0.0` foi autorizado explicitamente e executado em três atos, sem push. — motivo: D147 exige pedido explícito para cada ato do corte, e a publicação continua sendo ato do dono do repositório.
+
+---
+

@@ -17,7 +17,7 @@ teardown() {
 }
 
 @test "install creates the managed set, lock and blocks in all three files" {
-  run "$AII" install "$CONSUMER" --version v1.0.0 --lang java
+  run "$AII" install "$CONSUMER" --version v1.0.0 --module java
   [ "$status" -eq 0 ]
 
   [ -d "$CONSUMER/.ai-instructions" ]
@@ -28,7 +28,7 @@ teardown() {
   [ -f "$CONSUMER/.ai-instructions/core/commits-and-branches.md" ]
   [ -f "$CONSUMER/.ai-instructions/core/documentation.md" ]
   [ -f "$CONSUMER/.ai-instructions/core/written-tests.md" ]
-  [ -f "$CONSUMER/.ai-instructions/languages/java/INSTRUCTIONS.md" ]
+  [ -f "$CONSUMER/.ai-instructions/modules/java/INSTRUCTIONS.md" ]
 
   local file
   for file in AGENTS.md CLAUDE.md .cursorrules; do
@@ -48,11 +48,11 @@ teardown() {
 }
 
 @test "install of the same version changes no file and does not duplicate the block" {
-  "$AII" install "$CONSUMER" --version v1.0.0 --lang java >/dev/null
+  "$AII" install "$CONSUMER" --version v1.0.0 --module java >/dev/null
   local before after
   before="$(hash_tree "$CONSUMER")"
 
-  run "$AII" install "$CONSUMER" --version v1.0.0 --lang java
+  run "$AII" install "$CONSUMER" --version v1.0.0 --module java
 
   [ "$status" -eq 0 ]
   after="$(hash_tree "$CONSUMER")"
@@ -72,23 +72,23 @@ teardown() {
   [ "$(block_count "$CONSUMER/AGENTS.md")" -eq 1 ]
 }
 
-@test "install --lang java installs the module and without --lang it does not" {
-  local with_lang="$TEST_TMP/with-lang"
-  local without_lang="$TEST_TMP/without-lang"
-  make_consumer "$with_lang"
-  make_consumer "$without_lang"
+@test "install --module java installs the module and without --module it does not" {
+  local with_module="$TEST_TMP/with-module"
+  local without_module="$TEST_TMP/without-module"
+  make_consumer "$with_module"
+  make_consumer "$without_module"
 
-  run "$AII" install "$with_lang" --version v1.0.0 --lang java
+  run "$AII" install "$with_module" --version v1.0.0 --module java
   [ "$status" -eq 0 ]
-  [ -f "$with_lang/.ai-instructions/languages/java/INSTRUCTIONS.md" ]
-  grep -qF 'Installed modules: java.' "$with_lang/AGENTS.md"
-  grep -qx 'module=java' "$with_lang/.ai-instructions.lock"
+  [ -f "$with_module/.ai-instructions/modules/java/INSTRUCTIONS.md" ]
+  grep -qF 'Installed modules: java.' "$with_module/AGENTS.md"
+  grep -qx 'module=java' "$with_module/.ai-instructions.lock"
 
-  run "$AII" install "$without_lang" --version v1.0.0
+  run "$AII" install "$without_module" --version v1.0.0
   [ "$status" -eq 0 ]
-  [ ! -d "$without_lang/.ai-instructions/languages" ]
-  grep -qF 'Installed modules: none.' "$without_lang/AGENTS.md"
-  ! grep -q '^module=' "$without_lang/.ai-instructions.lock"
+  [ ! -d "$without_module/.ai-instructions/modules" ]
+  grep -qF 'Installed modules: none.' "$without_module/AGENTS.md"
+  ! grep -q '^module=' "$without_module/.ai-instructions.lock"
 }
 
 @test "install over .ai-instructions without a lock aborts with exit 3 and changes nothing" {
@@ -145,13 +145,13 @@ teardown() {
   [ "$status" -eq 0 ]
 }
 
-@test "install --lang on an already installed version adds the module" {
+@test "install --module on an already installed version adds the module" {
   "$AII" install "$CONSUMER" --version v1.0.0 >/dev/null
 
-  run "$AII" install "$CONSUMER" --version v1.0.0 --lang java
+  run "$AII" install "$CONSUMER" --version v1.0.0 --module java
 
   [ "$status" -eq 0 ]
-  [ -f "$CONSUMER/.ai-instructions/languages/java/INSTRUCTIONS.md" ]
+  [ -f "$CONSUMER/.ai-instructions/modules/java/INSTRUCTIONS.md" ]
   grep -qx 'module=java' "$CONSUMER/.ai-instructions.lock"
   grep -qF 'Installed modules: java.' "$CONSUMER/AGENTS.md"
 }

@@ -15,7 +15,7 @@ git clone <repository-url> ~/Projects/ai-instructions
 mkdir -p ~/.local/bin
 ln -s ~/Projects/ai-instructions/bin/aii ~/.local/bin/aii
 aii init --pack-path ~/Projects/ai-instructions --roots ~/Projects
-aii install ~/Projects/my-service --version v2.0.0 --lang java
+aii install ~/Projects/my-service --version v2.0.0 --module java
 aii check ~/Projects/my-service
 ```
 
@@ -58,4 +58,4 @@ aii check ~/Projects/my-service
 - [Written tests](../../../core/written-tests.md) — test selection, coverage, design conventions, mocking, and definition of done.
 - [CI/CD](../../../core/ci-cd.md) — GitHub Actions workflows, tag-based releases, permissions, and security.
 - [Documentation](../../../core/documentation.md) — bilingual layout, language switcher, root README model, and translation parity.
-- [Java module](../../../languages/java/INSTRUCTIONS.md) — groupId, build tool, and Java version.
+- [Java module](../../../modules/java/INSTRUCTIONS.md) — groupId, build tool, and Java version.
