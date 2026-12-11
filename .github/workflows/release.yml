@@ -32,13 +32,7 @@ jobs:
       - name: Require a green CI run for this commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          conclusion=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" \
-            --limit 1 --json conclusion --jq '.[0].conclusion // "missing"')
-          if [ "$conclusion" != "success" ]; then
-            echo "::error::CI for $GITHUB_SHA is not green ($conclusion); publishing is forbidden."
-            exit 1
-          fi
+        run: sh tests/check-ci-green.sh "$GITHUB_SHA"
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

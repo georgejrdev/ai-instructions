@@ -95,7 +95,7 @@ docker image rm catthehacker/ubuntu:act-latest
 
 `.github/workflows/release.yml` runs only on a `v*` tag and stays out of the replay (D71): it publishes with `GITHUB_TOKEN`, which a local run does not have.
 
-The job runs in this order: it validates that the tag matches `VERSION`, requires a successful CI run for the same commit, and only then publishes the notes with `gh release create`.
+The job runs in this order: it validates that the tag matches `VERSION`, requires a green CI run that covers the tagged commit — a run on the tagged commit itself, or a run on `main` whose commit descends from it — and only then publishes the notes with `gh release create`. A run still in progress is not proof: the job names the state and stays safe to re-run once that run completes.
 
 Re-running is safe: if the release already exists with everything it should contain, the job finishes green without touching it; if it exists as a draft or without one of the files, the job fails naming what is missing. A published release is immutable — fixing it means a new version and a new tag.
 

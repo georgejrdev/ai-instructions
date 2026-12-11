@@ -423,7 +423,7 @@ Nenhum arquivo novo no núcleo: cinco seções de `core/ci-cd.md` são endurecid
 
 **Cortando a release (D147).** Três atos deliberados, nesta ordem: `chore(release): vX.Y.Z` atualiza a versão do manifest e nada além dele (mais o lockfile que a ferramenta regera); CI verde na `main` no commit de merge que carrega a versão; tag anotada nesse commit com `git tag -a vX.Y.Z -m "chore(release): vX.Y.Z"`. Publica-se com `git push origin vX.Y.Z`, nunca com `git push --follow-tags`, que ignora tag leve em silêncio e deixa `git describe --abbrev=0` sem resposta. Tag nunca nasce em branch de tarefa. Quando a validação da tag falha, nada foi publicado e a tag é apagada e refeita; depois que a release existe, a tag é imutável. O agente executa qualquer um desses passos apenas a pedido explícito.
 
-**Prova de validação (D148).** "A release roda a mesma validação do CI" aceita dois mecanismos, e o projeto escolhe um: reproduzir os comandos do projeto no job de release, chamando os scripts, ou exigir uma execução de CI concluída com sucesso para o commit da tag e falhar quando ela não existir. Reimplementar os passos em YAML, em qualquer dos dois casos, é proibido. O pacote usa o segundo: `gh run list --commit` com `actions: read`, sem instalar ferramenta nenhuma no job de release.
+**Prova de validação (D148).** "A release roda a mesma validação do CI" aceita dois mecanismos, e o projeto escolhe um: reproduzir os comandos do projeto no job de release, chamando os scripts, ou exigir uma execução de CI concluída com sucesso para o commit da tag e falhar quando ela não existir. Reimplementar os passos em YAML, em qualquer dos dois casos, é proibido. O pacote usa o segundo: `gh run list` com `actions: read`, provando o commit pela execução dele ou por uma execução verde na `main` que o cubra (D193), sem instalar ferramenta nenhuma no job de release.
 
 **Exemplo do núcleo (D149).** O exemplo de `CONTINUOUS DELIVERY` passa a mostrar o comando do projeto (`make release-check TAG="$GITHUB_REF_NAME"`) e usa o YAML inline apenas para ilustrar `GITHUB_OUTPUT`, corrigindo o trecho que hoje ensina o oposto do princípio "CI chama os scripts do projeto".
 
@@ -750,7 +750,7 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 - Nenhum binário de evidência em resolução de device é versionado; o teto é 500 KB por fatia, com substituição sob o mesmo nome, para o histórico crescer por fatia e não por tentativa.
 - A regra de release é texto de instrução; o `release.yml` do pacote é implementação de referência, nunca arquivo gerenciado.
 - O `release.yml` alterado não é reproduzível no replay (D71): a prova é YAML válido, `actionlint` quando disponível e revisão do diff.
-- A prova de CI verde usa `gh run list --commit` com `actions: read`; sem execução ou sem rede, o job falha nomeando a causa, nunca degrada em silêncio.
+- A prova de CI verde usa `gh run list` com `actions: read` — `--commit` para o próprio SHA e `--branch main --status success` para o commit que o cobre (D193); sem execução ou sem rede, o job falha nomeando a causa, nunca degrada em silêncio.
 - O job de release não instala ferramenta nem duplica passos do `ci.yml`; continua rodando em segundos.
 - Nenhum segredo novo é lido no job de release além do `GITHUB_TOKEN` implícito.
 - A regra é agnóstica de stack: `node -p`, `cargo metadata`, `mvn help:evaluate` e equivalentes são ilustração, nunca requisito.
@@ -895,6 +895,7 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 - [x] AC-114: `VERSION` continua `2.1.0`, `git tag --list 'v3.0.0'` está vazio, e `make lint`, `make test`, `make docs` e `make deps-check` ficam verdes. — `VERSION` 2.1.0, `git tag --list 'v3*'` vazio, os quatro alvos com exit 0 e `make test` em 86/86.
 - [x] AC-115: um repositório migrado não tem nenhum arquivo `languages/*` restante que o `aii` tenha instalado, e conteúdo não gerenciado ali permanece intocado. — `tests/modules.bats` "unmanaged content under languages survives the update" (`ok 68`): `languages/local/notes.txt` sobrevive e o arquivo legado gerenciado some.
 - [x] AC-116: `docs/dependencies.md` declara `rmdir` como `3. System command`, escopo `runtime`, `Declared in: README.md:Runtime utilities`, licença `n/a (OS-provided)`, rede `none`, e `README.md` e as duas páginas de instalação o citam na lista de utilitários; `make deps-check` verde. — `docs/dependencies.md:38` na ordem alfabética entre `rm` e `sed`; `rmdir` nas listas de `README.md:11,38`, `en/installation.md` e `pt-BR/installation.md`; `make deps-check` exit 0.
+- [ ] AC-117: `tests/check-ci-green.sh <sha>` existe, aceita um argumento e nada mais (uso em stderr, exit 2), lê o token só de `GH_TOKEN`, e é chamado por `.github/workflows/release.yml` no passo "Require a green CI run for this commit"; prova o commit tagueado com run verde do próprio SHA ou com run verde na `main` cujo commit descenda dele, falha quando nenhum dos dois existe e reporta run em andamento como não provado, nomeando o estado. `tests/scripts.bats` cobre os cinco desfechos — verde exato, verde descendente, vermelho/ausente, em andamento e uso — com `gh` stubado, nenhum teste existente editado, e `make lint`, `make test` e `make docs` verdes.
 
 ## 9. Restrições
 
@@ -1122,6 +1123,7 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 | D190 | Autorizado o arquivo novo `tests/modules.bats`, autocontido, para legado e migração | Os AC-104–AC-107 e AC-115 não têm prova possível num pack falso que passa a ter `modules/`; arquivo novo não edita nem afrouxa teste existente |
 | D191 | `rmdir` é declarado em `docs/dependencies.md` e nas listas de utilitários, em vez de trocar por `rm -d` | A poda da D181 precisa de `rmdir`; `rm -d` é extensão não-POSIX; a regra de dependências exige declarar o que o CLI executa |
 | D192 | O usuário autorizou explicitamente o corte da `3.0.0`: commit de implementação, `chore(release)` com `VERSION` 3.0.0 e tag anotada `v3.0.0`; o push é do usuário | D147 exige pedido explícito para cada ato do corte; a tag nasce local e a publicação fica com o dono do repositório |
+| D193 | O gate do release aceita run verde do commit da tag ou de um commit da main que descenda dele; run em andamento é nomeado como tal | O commit versionado não é necessariamente cabeçalho do push, então run daquele SHA pode não existir; o rastro de CI verde na main é a prova real |
 
 ## 11. Riscos
 
@@ -1167,7 +1169,7 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 | Consumidor antigo sem `TOKENS.md` ser tratado como violação | Médio | Obrigatório só quando há referência ativa; convergência no próximo toque |
 | Regra ser lida como exigência de MCP ou de REST pago | Baixo | Texto agnóstico, com export manual como caminho válido |
 | Documento novo no núcleo quebrar `make docs` por link relativo | Baixo | `docs-check` resolve a partir de `core/`; AC-57 cobre o link |
-| Tag publicada antes de o CI do merge terminar | Médio | O job falha com `not green (missing)` e o rerun é seguro (D142); nenhuma publicação parcial |
+| Tag publicada antes de o CI do merge terminar | Médio | Um commit verde posterior na `main` ainda cobre a tag enquanto for descendente dela, um run em andamento é reportado como tal e não como ausente, e reexecutar o job continua seguro (D142); nenhuma publicação parcial |
 | `gh run list --commit` sem permissão ou sem rede | Médio | `actions: read` explícito no topo do workflow; a falha nomeia a causa, sem fallback silencioso |
 | Rerun mal implementado mascarar release parcial | Alto | A DoD exige o terceiro desfecho e o AC-72 fixa os três |
 | Preflight apontar segredo faltante e o projeto tratar como opcional | Médio | O texto proíbe default e exige artefato configurado (AC-73) |
@@ -1275,3 +1277,4 @@ A detecção é por módulo e só sugere (D20); hoje apenas o módulo `java` dec
 | 2026-12-09 | Implementação do ciclo v8 concluída e verificada: 86/86 testes, quatro alvos verdes | `feat!` com `BREAKING CHANGE` e `Approved-by` (D177–D192) |
 | 2026-12-09 | Corte da `3.0.0` autorizado pelo usuário: `VERSION` 3.0.0 e tag anotada `v3.0.0` | Release major pedida explicitamente; o push fica com o usuário (D192) |
 | 2026-12-09 | `chore(release): v3.0.0` (`2df9bd2`) e tag anotada `v3.0.0` criados; push pendente | Fim dos três atos da D147; a publicação é do usuário |
+| 2026-12-10 | Gate do release passa a aceitar run verde que cobre o commit tagueado (próprio SHA ou descendente na main) e a distinguir run em andamento de run ausente | Falha real no release da v3.0.0: o commit tagueado nunca foi cabeçalho de push |

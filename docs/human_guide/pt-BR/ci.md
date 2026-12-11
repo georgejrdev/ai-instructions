@@ -95,7 +95,7 @@ docker image rm catthehacker/ubuntu:act-latest
 
 O `.github/workflows/release.yml` roda só em tag `v*` e fica fora do replay (D71): ele publica com `GITHUB_TOKEN` e uma execução local não tem token real.
 
-Ordem do job: valida que a tag corresponde ao `VERSION`, exige uma execução de CI concluída com sucesso para o mesmo commit, e só então publica as notas com `gh release create`.
+Ordem do job: valida que a tag corresponde ao `VERSION`, exige uma execução verde de CI que cubra o commit tagueado — uma execução no próprio commit da tag, ou uma execução na `main` cujo commit descenda dele — e só então publica as notas com `gh release create`. Execução ainda em andamento não é prova: o job nomeia o estado e continua seguro de reexecutar quando ela concluir.
 
 Reexecutar é seguro: se a release já existe com o que ela deve conter, o job termina verde sem tocar nela; se existe como draft ou sem algum arquivo, o job falha dizendo o que falta. Release publicada é imutável — para corrigir, uma versão nova e uma tag nova.
 
